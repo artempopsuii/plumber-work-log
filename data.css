@@ -1,4 +1,4 @@
-/* Backup and transfer (data) styles. */
+/* Backup, transfer (data) and language styles. */
 
 .topbar-btn {
   flex: none;
@@ -11,6 +11,62 @@
   font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.topbar .lang-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 0 11px;
+}
+
+.lang-btn svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.lang-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lang-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+
+.lang-option.is-active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+.lang-option-check {
+  flex: none;
+  font-size: 18px;
+  font-weight: 800;
+  opacity: 0;
+}
+
+.lang-option.is-active .lang-option-check {
+  opacity: 1;
 }
 
 .data-stats {
@@ -62,4 +118,23 @@
 
 .data-note {
   margin-top: 12px;
+}
+
+@media (max-width: 359px) {
+  .topbar {
+    gap: 6px;
+  }
+
+  .brand {
+    gap: 8px;
+  }
+
+  .topbar .lang-btn {
+    gap: 4px;
+    padding: 0 8px;
+  }
+
+  .topbar #backup-open-btn {
+    padding: 0 10px;
+  }
 }

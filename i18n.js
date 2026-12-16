@@ -1,0 +1,773 @@
+/* Languages for the plumber work log: Ukrainian (default), English, Polish.
+   The choice is kept on the phone in localStorage and never goes to a server. */
+(() => {
+  'use strict';
+
+  const LANG_KEY = 'santehnik.lang';
+  const SUPPORTED = ['uk', 'en', 'pl'];
+  const DEFAULT_LANG = 'uk';
+  const LANG_NAMES = { uk: 'Українська', en: 'English', pl: 'Polski' };
+  const LANG_SHORT = { uk: 'УКР', en: 'EN', pl: 'PL' };
+
+  const MONTHS = {
+    uk: ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'],
+    en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    pl: ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
+  };
+  const MONTHS_GEN = {
+    uk: ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'],
+    en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    pl: ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia']
+  };
+  const WEEKDAYS = {
+    uk: ['Неділя', 'Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П\u2019ятниця', 'Субота'],
+    en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+    pl: ['Niedziela', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota']
+  };
+
+  // Built-in units. The Ukrainian form is the key kept in the saved data.
+  const UNITS = [
+    { key: 'метр', forms: { uk: 'метр', en: 'meter', pl: 'metr' } },
+    { key: 'штука', forms: { uk: 'штука', en: 'piece', pl: 'sztuka' } },
+    { key: 'точка', forms: { uk: 'точка', en: 'point', pl: 'punkt' } },
+    { key: 'комплект', forms: { uk: 'комплект', en: 'set', pl: 'zestaw' } },
+    { key: 'секція', forms: { uk: 'секція', en: 'section', pl: 'sekcja' } },
+    { key: 'квадратний метр', forms: { uk: 'квадратний метр', en: 'square meter', pl: 'metr kwadratowy' } },
+    { key: 'погонний метр', forms: { uk: 'погонний метр', en: 'running meter', pl: 'metr bieżący' } }
+  ];
+  const UNIT_CHIPS = ['метр', 'штука', 'точка', 'комплект'];
+
+  // Built-in example work types. IDs stay the same in every language, so entries keep their type.
+  const SEED = {
+    'seed-pipe-16': { names: { uk: 'Труба 16 мм', en: 'Pipe 16 mm', pl: 'Rura 16 mm' } },
+    'seed-pipe-20': { names: { uk: 'Труба 20 мм', en: 'Pipe 20 mm', pl: 'Rura 20 mm' } },
+    'seed-pipe-25': { names: { uk: 'Труба 25 мм', en: 'Pipe 25 mm', pl: 'Rura 25 mm' } },
+    'seed-battery': { names: { uk: 'Батарея', en: 'Radiator', pl: 'Grzejnik' } },
+    'seed-water-point': { names: { uk: 'Точка води', en: 'Water point', pl: 'Punkt wody' } },
+    'seed-sewer-point': { names: { uk: 'Точка каналізації', en: 'Sewer point', pl: 'Punkt kanalizacji' } }
+  };
+
+  const DICTS = {
+    uk: {
+      'app.title': 'Сантехнік — щоденник робіт',
+      'app.description': 'Щоденник робіт і заробітку сантехніка. Працює без інтернету.',
+      'brand.kicker': 'Щоденник робіт',
+      'brand.name': 'Сантехнік',
+      'nav.label': 'Розділи',
+      'nav.home': 'Головна',
+      'nav.add': 'Додати',
+      'nav.types': 'Види робіт',
+      'nav.noscript': 'Для роботи застосунку потрібно увімкнути JavaScript.',
+
+      'count.entries': ['{n} запис', '{n} записи', '{n} записів'],
+      'count.types': ['{n} вид робіт', '{n} види робіт', '{n} видів робіт'],
+
+      'date.today': 'Сьогодні, {date}',
+      'date.yesterday': 'Вчора, {date}',
+      'date.long': '{d} {month} {year} року',
+
+      'home.modeGroup': 'Як показати',
+      'home.month': 'Місяць',
+      'home.year': 'Рік',
+      'home.now': 'Зараз',
+      'home.goCurrentMonth': 'Перейти до поточного місяця',
+      'home.goCurrentYear': 'Перейти до поточного року',
+      'home.prevMonth': 'Попередній місяць',
+      'home.prevYear': 'Попередній рік',
+      'home.nextMonth': 'Наступний місяць',
+      'home.nextYear': 'Наступний рік',
+      'home.yearTitle': '{year} рік',
+      'home.earnedMonth': 'Зароблено за місяць',
+      'home.earnedYear': 'Зароблено за рік',
+      'home.jobs': 'Робіт',
+      'home.workTypes': 'Видів робіт',
+      'home.done': 'Скільки зроблено',
+      'home.amount': 'Сума',
+      'home.emptyMonth': 'За цей місяць робіт ще немає.',
+      'home.emptyYear': 'За цей рік робіт ще немає.',
+      'home.monthEntries': 'Записи за місяць',
+      'home.monthsOfYear': 'Місяці {year} року',
+      'home.noEntries': 'Немає записів',
+      'home.currentMonth': 'поточний місяць',
+      'home.emptyTitle': 'Тут з’являться ваші роботи',
+      'home.emptyText': 'Додайте перший запис за цей місяць. Кількість і вартість порахуємо самі.',
+      'home.addWork': 'Додати роботу',
+      'home.deleteEntryAria': 'Видалити запис: {name}, {qty} {unit}',
+
+      'add.title': 'Додати роботу',
+      'add.desc': 'Виберіть роботу, вкажіть кількість — вартість порахується сама.',
+      'add.noTypesTitle': 'Ще немає видів робіт',
+      'add.noTypesText': 'Створіть перший вид робіт: назву, одиницю і ціну. Наприклад, «Труба 16 мм».',
+      'add.createType': 'Створити вид робіт',
+      'add.price': 'Ціна: {price} / {unit}',
+      'add.chooseTypeFirst': 'Спочатку виберіть вид роботи.',
+      'add.chooseTypeFromList': 'Виберіть вид роботи зі списку',
+      'add.enterQty': 'Вкажіть кількість',
+      'add.defaultUnit': 'од.',
+      'add.typePlaceholder': 'Оберіть вид роботи',
+      'field.date': 'Дата',
+      'field.workType': 'Вид роботи',
+      'field.quantity': 'Кількість',
+      'add.qtyHelp': 'Наприклад: 12 або 12,5',
+      'add.cost': 'Вартість роботи',
+      'add.submit': 'Додати запис',
+      'add.note': 'Ціна запам’ятається в записі. Якщо потім змінити ціну виду робіт, старі записи не зміняться.',
+      'add.added': 'Додано: {name}, {qty} {unit}',
+
+      'err.chooseDate': 'Виберіть дату.',
+      'err.chooseType': 'Виберіть вид роботи.',
+      'err.qty': 'Вкажіть кількість більше нуля. Наприклад: 12,5.',
+      'err.nameRequired': 'Напишіть назву роботи.',
+      'err.nameLong': 'Назва задовга. Скоротіть її до 60 символів.',
+      'err.nameExists': 'Такий вид робіт уже є. Змініть назву або відредагуйте наявний.',
+      'err.unitRequired': 'Напишіть одиницю. Наприклад: метр, штука, точка.',
+      'err.unitLong': 'Назва одиниці задовга. Скоротіть її до 24 символів.',
+      'err.price': 'Вкажіть ціну більше нуля. Наприклад: 15 або 15,50.',
+
+      'types.title': 'Види робіт',
+      'types.desc': 'Назва, одиниця і ціна за одну одиницю. Ціну можна змінювати будь-коли.',
+      'types.note': 'Ціна в уже доданих записах не змінюється. Нова ціна діє тільки для нових записів.',
+      'types.emptyTitle': 'Видів робіт ще немає',
+      'types.emptyText': 'Натисніть «Додати вид робіт» і вкажіть назву, одиницю та ціну. Наприклад: «Батарея», штука, 150 zł.',
+      'types.add': 'Додати вид робіт',
+      'types.editAria': 'Змінити вид робіт: {name}',
+      'types.deleteAria': 'Видалити вид робіт: {name}',
+      'common.edit': 'Змінити',
+      'common.cancel': 'Скасувати',
+      'common.save': 'Зберегти',
+      'common.show': 'Показати',
+
+      'modal.deleteTypeTitle': 'Видалити вид робіт?',
+      'modal.deleteTypeText': '«{name}» зникне зі списку. Записи, які вже додані, залишаться, але додати цю роботу знову буде неможливо.',
+      'modal.delete': 'Видалити',
+      'modal.deleteEntryTitle': 'Видалити запис?',
+      'modal.deleteEntryLine': 'Сума {money} зникне з підсумку.',
+      'modal.new': 'Новий',
+      'modal.newTypeTitle': 'Новий вид робіт',
+      'modal.editTypeTitle': 'Змінити вид робіт',
+      'modal.close': 'Закрити',
+      'field.workName': 'Назва роботи',
+      'type.namePlaceholder': 'Наприклад, Труба 16 мм',
+      'field.unit': 'Одиниця',
+      'type.unitPlaceholder': 'Наприклад, метр',
+      'unit.popular': 'Популярні одиниці',
+      'field.pricePerUnit': 'Ціна за одну одиницю',
+      'type.priceHint': 'Наприклад: 15 або 15,50',
+      'modal.editNote': 'Старі записи збережуть свою ціну. Нова ціна діятиме тільки для нових записів.',
+
+      'err.saveFailed': 'Не вдалося зберегти дані. Перевірте пам’ять телефона.',
+      'toast.typeDeletedAlready': 'Цей вид робіт уже видалено.',
+      'toast.typeUpdated': 'Вид робіт змінено',
+      'toast.typeAdded': 'Вид робіт додано',
+      'toast.typeDeleted': 'Вид робіт «{name}» видалено',
+      'toast.entryDeleted': 'Запис видалено',
+
+      'lang.buttonAria': 'Змінити мову. Зараз: {language}',
+      'lang.kicker': 'Мова',
+      'lang.title': 'Виберіть мову',
+
+      'data.button': 'Дані',
+      'data.kicker': 'Дані',
+      'data.title': 'Зберегти або перенести',
+      'data.typesStat': 'Види робіт',
+      'data.entriesStat': 'Записи робіт',
+      'data.save': 'Зберегти дані',
+      'data.transfer': 'Перенести дані',
+      'data.note': '«Зберегти дані» створить один файл із усіма видами робіт і записами. «Перенести дані» прочитає такий файл. Файл не йде в інтернет.',
+      'data.fileReady': 'Файл «{fileName}» готовий',
+      'data.fileDownloaded': 'Файл «{fileName}» завантажено',
+      'data.errNotBackupFile': 'Це не файл резервної копії. Виберіть файл santehnik-…json.',
+      'data.errNotAppBackup': 'Це не файл резервної копії застосунку «Сантехнік».',
+      'data.errNewerVersion': 'Цей файл створено новішою версією застосунку. Оновіть застосунок.',
+      'data.errNoTypes': 'У файлі немає правильних видів робіт.',
+      'data.errNoEntries': 'У файлі немає правильних записів робіт.',
+      'data.dateUnknown': 'Дата невідома',
+      'data.backupDate': 'Дата збереження: {date}',
+      'data.restoreKicker': 'Перенести дані',
+      'data.restoreTitle': 'Замінити дані в телефоні?',
+      'data.noName': 'без назви',
+      'data.restoreDesc': 'Файл: {fileName}. Зараз у телефоні: {types} і {entries}. Якщо натиснути «Замінити», вони зникнуть, і залишаться дані з файлу.',
+      'data.replace': 'Замінити',
+      'data.readError': 'Не вдалося прочитати файл. Спробуйте ще раз.'
+    },
+
+    en: {
+      'app.title': 'Plumber — work log',
+      'app.description': 'Work and earnings log for a plumber. Works offline.',
+      'brand.kicker': 'Work log',
+      'brand.name': 'Plumber',
+      'nav.label': 'Sections',
+      'nav.home': 'Home',
+      'nav.add': 'Add',
+      'nav.types': 'Work types',
+      'nav.noscript': 'The app needs JavaScript to work.',
+
+      'count.entries': ['{n} entry', '{n} entries'],
+      'count.types': ['{n} work type', '{n} work types'],
+
+      'date.today': 'Today, {date}',
+      'date.yesterday': 'Yesterday, {date}',
+      'date.long': '{d} {month} {year}',
+
+      'home.modeGroup': 'Show as',
+      'home.month': 'Month',
+      'home.year': 'Year',
+      'home.now': 'Now',
+      'home.goCurrentMonth': 'Go to the current month',
+      'home.goCurrentYear': 'Go to the current year',
+      'home.prevMonth': 'Previous month',
+      'home.prevYear': 'Previous year',
+      'home.nextMonth': 'Next month',
+      'home.nextYear': 'Next year',
+      'home.yearTitle': '{year}',
+      'home.earnedMonth': 'Earned this month',
+      'home.earnedYear': 'Earned this year',
+      'home.jobs': 'Jobs',
+      'home.workTypes': 'Work types',
+      'home.done': 'How much was done',
+      'home.amount': 'Amount',
+      'home.emptyMonth': 'No work has been added for this month yet.',
+      'home.emptyYear': 'No work has been added for this year yet.',
+      'home.monthEntries': 'Entries for the month',
+      'home.monthsOfYear': 'Months of {year}',
+      'home.noEntries': 'No entries',
+      'home.currentMonth': 'current month',
+      'home.emptyTitle': 'Your work will appear here',
+      'home.emptyText': 'Add the first entry for this month. We will calculate the quantity and cost for you.',
+      'home.addWork': 'Add work',
+      'home.deleteEntryAria': 'Delete entry: {name}, {qty} {unit}',
+
+      'add.title': 'Add work',
+      'add.desc': 'Choose the work, enter the quantity — the cost is calculated automatically.',
+      'add.noTypesTitle': 'No work types yet',
+      'add.noTypesText': 'Create the first work type: name, unit and price. For example, “Pipe 16 mm”.',
+      'add.createType': 'Create work type',
+      'add.price': 'Price: {price} / {unit}',
+      'add.chooseTypeFirst': 'First choose a work type.',
+      'add.chooseTypeFromList': 'Choose a work type from the list',
+      'add.enterQty': 'Enter the quantity',
+      'add.defaultUnit': 'pcs',
+      'add.typePlaceholder': 'Choose a work type',
+      'field.date': 'Date',
+      'field.workType': 'Work type',
+      'field.quantity': 'Quantity',
+      'add.qtyHelp': 'For example: 12 or 12.5',
+      'add.cost': 'Cost of work',
+      'add.submit': 'Add entry',
+      'add.note': 'The price is saved in the entry. If you change the work type price later, old entries do not change.',
+      'add.added': 'Added: {name}, {qty} {unit}',
+
+      'err.chooseDate': 'Choose a date.',
+      'err.chooseType': 'Choose a work type.',
+      'err.qty': 'Enter a quantity greater than zero. For example: 12.5.',
+      'err.nameRequired': 'Enter a work name.',
+      'err.nameLong': 'The name is too long. Shorten it to 60 characters.',
+      'err.nameExists': 'This work type already exists. Change the name or edit the existing one.',
+      'err.unitRequired': 'Enter a unit. For example: meter, piece, point.',
+      'err.unitLong': 'The unit name is too long. Shorten it to 24 characters.',
+      'err.price': 'Enter a price greater than zero. For example: 15 or 15.50.',
+
+      'types.title': 'Work types',
+      'types.desc': 'Name, unit and price for one unit. You can change the price at any time.',
+      'types.note': 'The price in existing entries does not change. The new price applies only to new entries.',
+      'types.emptyTitle': 'No work types yet',
+      'types.emptyText': 'Tap “Add work type” and enter the name, unit and price. For example: “Radiator”, piece, 150 zł.',
+      'types.add': 'Add work type',
+      'types.editAria': 'Edit work type: {name}',
+      'types.deleteAria': 'Delete work type: {name}',
+      'common.edit': 'Edit',
+      'common.cancel': 'Cancel',
+      'common.save': 'Save',
+      'common.show': 'Show',
+
+      'modal.deleteTypeTitle': 'Delete work type?',
+      'modal.deleteTypeText': '“{name}” will disappear from the list. Entries that are already added will stay, but you cannot add this work again.',
+      'modal.delete': 'Delete',
+      'modal.deleteEntryTitle': 'Delete entry?',
+      'modal.deleteEntryLine': 'The amount {money} will be removed from the total.',
+      'modal.new': 'New',
+      'modal.newTypeTitle': 'New work type',
+      'modal.editTypeTitle': 'Edit work type',
+      'modal.close': 'Close',
+      'field.workName': 'Work name',
+      'type.namePlaceholder': 'For example, Pipe 16 mm',
+      'field.unit': 'Unit',
+      'type.unitPlaceholder': 'For example, meter',
+      'unit.popular': 'Common units',
+      'field.pricePerUnit': 'Price per unit',
+      'type.priceHint': 'For example: 15 or 15.50',
+      'modal.editNote': 'Old entries keep their price. The new price applies only to new entries.',
+
+      'err.saveFailed': 'Could not save the data. Check the phone storage.',
+      'toast.typeDeletedAlready': 'This work type has already been deleted.',
+      'toast.typeUpdated': 'Work type updated',
+      'toast.typeAdded': 'Work type added',
+      'toast.typeDeleted': 'Work type “{name}” deleted',
+      'toast.entryDeleted': 'Entry deleted',
+
+      'lang.buttonAria': 'Change language. Now: {language}',
+      'lang.kicker': 'Language',
+      'lang.title': 'Choose a language',
+
+      'data.button': 'Data',
+      'data.kicker': 'Data',
+      'data.title': 'Save or transfer',
+      'data.typesStat': 'Work types',
+      'data.entriesStat': 'Work entries',
+      'data.save': 'Save data',
+      'data.transfer': 'Transfer data',
+      'data.note': '“Save data” creates one file with all work types and entries. “Transfer data” reads such a file. The file does not go to the internet.',
+      'data.fileReady': 'The file “{fileName}” is ready',
+      'data.fileDownloaded': 'The file “{fileName}” was downloaded',
+      'data.errNotBackupFile': 'This is not a backup file. Choose a santehnik-…json file.',
+      'data.errNotAppBackup': 'This is not a backup file from the “Plumber” app.',
+      'data.errNewerVersion': 'This file was made by a newer version of the app. Update the app.',
+      'data.errNoTypes': 'The file has no valid work types.',
+      'data.errNoEntries': 'The file has no valid work entries.',
+      'data.dateUnknown': 'Date unknown',
+      'data.backupDate': 'Saved on: {date}',
+      'data.restoreKicker': 'Transfer data',
+      'data.restoreTitle': 'Replace the data on the phone?',
+      'data.noName': 'no name',
+      'data.restoreDesc': 'File: {fileName}. On the phone now: {types} and {entries}. If you press “Replace”, they will disappear, and the data from the file will remain.',
+      'data.replace': 'Replace',
+      'data.readError': 'Could not read the file. Try again.'
+    },
+
+    pl: {
+      'app.title': 'Hydraulik — dziennik pracy',
+      'app.description': 'Dziennik pracy i zarobków hydraulika. Działa bez internetu.',
+      'brand.kicker': 'Dziennik pracy',
+      'brand.name': 'Hydraulik',
+      'nav.label': 'Sekcje',
+      'nav.home': 'Główna',
+      'nav.add': 'Dodaj',
+      'nav.types': 'Rodzaje pracy',
+      'nav.noscript': 'Aplikacja wymaga włączonego JavaScript.',
+
+      'count.entries': ['{n} wpis', '{n} wpisy', '{n} wpisów'],
+      'count.types': ['{n} rodzaj pracy', '{n} rodzaje pracy', '{n} rodzajów pracy'],
+
+      'date.today': 'Dzisiaj, {date}',
+      'date.yesterday': 'Wczoraj, {date}',
+      'date.long': '{d} {month} {year}',
+
+      'home.modeGroup': 'Widok',
+      'home.month': 'Miesiąc',
+      'home.year': 'Rok',
+      'home.now': 'Teraz',
+      'home.goCurrentMonth': 'Przejdź do bieżącego miesiąca',
+      'home.goCurrentYear': 'Przejdź do bieżącego roku',
+      'home.prevMonth': 'Poprzedni miesiąc',
+      'home.prevYear': 'Poprzedni rok',
+      'home.nextMonth': 'Następny miesiąc',
+      'home.nextYear': 'Następny rok',
+      'home.yearTitle': '{year} rok',
+      'home.earnedMonth': 'Zarobione w tym miesiącu',
+      'home.earnedYear': 'Zarobione w tym roku',
+      'home.jobs': 'Prac',
+      'home.workTypes': 'Rodzaje pracy',
+      'home.done': 'Ile zrobiono',
+      'home.amount': 'Kwota',
+      'home.emptyMonth': 'W tym miesiącu nie ma jeszcze żadnej pracy.',
+      'home.emptyYear': 'W tym roku nie ma jeszcze żadnej pracy.',
+      'home.monthEntries': 'Wpisy w miesiącu',
+      'home.monthsOfYear': 'Miesiące roku {year}',
+      'home.noEntries': 'Brak wpisów',
+      'home.currentMonth': 'bieżący miesiąc',
+      'home.emptyTitle': 'Tutaj pojawią się Twoje prace',
+      'home.emptyText': 'Dodaj pierwszy wpis w tym miesiącu. Ilość i koszt obliczymy sami.',
+      'home.addWork': 'Dodaj pracę',
+      'home.deleteEntryAria': 'Usuń wpis: {name}, {qty} {unit}',
+
+      'add.title': 'Dodaj pracę',
+      'add.desc': 'Wybierz pracę, wpisz ilość — koszt obliczy się sam.',
+      'add.noTypesTitle': 'Brak jeszcze rodzajów pracy',
+      'add.noTypesText': 'Utwórz pierwszy rodzaj pracy: nazwę, jednostkę i cenę. Na przykład „Rura 16 mm”.',
+      'add.createType': 'Utwórz rodzaj pracy',
+      'add.price': 'Cena: {price} / {unit}',
+      'add.chooseTypeFirst': 'Najpierw wybierz rodzaj pracy.',
+      'add.chooseTypeFromList': 'Wybierz rodzaj pracy z listy',
+      'add.enterQty': 'Wpisz ilość',
+      'add.defaultUnit': 'szt.',
+      'add.typePlaceholder': 'Wybierz rodzaj pracy',
+      'field.date': 'Data',
+      'field.workType': 'Rodzaj pracy',
+      'field.quantity': 'Ilość',
+      'add.qtyHelp': 'Na przykład: 12 lub 12,5',
+      'add.cost': 'Koszt pracy',
+      'add.submit': 'Dodaj wpis',
+      'add.note': 'Cena zostanie zapisana we wpisie. Jeśli później zmienisz cenę rodzaju pracy, stare wpisy się nie zmienią.',
+      'add.added': 'Dodano: {name}, {qty} {unit}',
+
+      'err.chooseDate': 'Wybierz datę.',
+      'err.chooseType': 'Wybierz rodzaj pracy.',
+      'err.qty': 'Wpisz ilość większą od zera. Na przykład: 12,5.',
+      'err.nameRequired': 'Wpisz nazwę pracy.',
+      'err.nameLong': 'Nazwa jest za długa. Skróć ją do 60 znaków.',
+      'err.nameExists': 'Taki rodzaj pracy już istnieje. Zmień nazwę lub edytuj istniejący.',
+      'err.unitRequired': 'Wpisz jednostkę. Na przykład: metr, sztuka, punkt.',
+      'err.unitLong': 'Nazwa jednostki jest za długa. Skróć ją do 24 znaków.',
+      'err.price': 'Wpisz cenę większą od zera. Na przykład: 15 lub 15,50.',
+
+      'types.title': 'Rodzaje pracy',
+      'types.desc': 'Nazwa, jednostka i cena za jedną jednostkę. Cenę możesz zmienić w każdej chwili.',
+      'types.note': 'Cena w już dodanych wpisach się nie zmienia. Nowa cena obowiązuje tylko w nowych wpisach.',
+      'types.emptyTitle': 'Brak jeszcze rodzajów pracy',
+      'types.emptyText': 'Naciśnij „Dodaj rodzaj pracy” i wpisz nazwę, jednostkę oraz cenę. Na przykład: „Grzejnik”, sztuka, 150 zł.',
+      'types.add': 'Dodaj rodzaj pracy',
+      'types.editAria': 'Edytuj rodzaj pracy: {name}',
+      'types.deleteAria': 'Usuń rodzaj pracy: {name}',
+      'common.edit': 'Edytuj',
+      'common.cancel': 'Anuluj',
+      'common.save': 'Zapisz',
+      'common.show': 'Pokaż',
+
+      'modal.deleteTypeTitle': 'Usunąć rodzaj pracy?',
+      'modal.deleteTypeText': '„{name}” zniknie z listy. Już dodane wpisy zostaną, ale nie będzie można ponownie dodać tej pracy.',
+      'modal.delete': 'Usuń',
+      'modal.deleteEntryTitle': 'Usunąć wpis?',
+      'modal.deleteEntryLine': 'Kwota {money} zniknie z podsumowania.',
+      'modal.new': 'Nowy',
+      'modal.newTypeTitle': 'Nowy rodzaj pracy',
+      'modal.editTypeTitle': 'Edytuj rodzaj pracy',
+      'modal.close': 'Zamknij',
+      'field.workName': 'Nazwa pracy',
+      'type.namePlaceholder': 'Na przykład, Rura 16 mm',
+      'field.unit': 'Jednostka',
+      'type.unitPlaceholder': 'Na przykład, metr',
+      'unit.popular': 'Popularne jednostki',
+      'field.pricePerUnit': 'Cena za jedną jednostkę',
+      'type.priceHint': 'Na przykład: 15 lub 15,50',
+      'modal.editNote': 'Stare wpisy zachowają swoją cenę. Nowa cena obowiązuje tylko w nowych wpisach.',
+
+      'err.saveFailed': 'Nie udało się zapisać danych. Sprawdź pamięć telefonu.',
+      'toast.typeDeletedAlready': 'Ten rodzaj pracy został już usunięty.',
+      'toast.typeUpdated': 'Rodzaj pracy zaktualizowany',
+      'toast.typeAdded': 'Rodzaj pracy dodany',
+      'toast.typeDeleted': 'Rodzaj pracy „{name}” usunięty',
+      'toast.entryDeleted': 'Wpis usunięty',
+
+      'lang.buttonAria': 'Zmień język. Teraz: {language}',
+      'lang.kicker': 'Język',
+      'lang.title': 'Wybierz język',
+
+      'data.button': 'Dane',
+      'data.kicker': 'Dane',
+      'data.title': 'Zapisz lub przenieś',
+      'data.typesStat': 'Rodzaje pracy',
+      'data.entriesStat': 'Wpisy pracy',
+      'data.save': 'Zapisz dane',
+      'data.transfer': 'Przenieś dane',
+      'data.note': '„Zapisz dane” utworzy jeden plik ze wszystkimi rodzajami pracy i wpisami. „Przenieś dane” odczyta taki plik. Plik nie trafia do internetu.',
+      'data.fileReady': 'Plik „{fileName}” jest gotowy',
+      'data.fileDownloaded': 'Plik „{fileName}” został pobrany',
+      'data.errNotBackupFile': 'To nie jest plik kopii zapasowej. Wybierz plik santehnik-…json.',
+      'data.errNotAppBackup': 'To nie jest plik kopii zapasowej aplikacji „Hydraulik”.',
+      'data.errNewerVersion': 'Ten plik został utworzony przez nowszą wersję aplikacji. Zaktualizuj aplikację.',
+      'data.errNoTypes': 'Plik nie zawiera prawidłowych rodzajów pracy.',
+      'data.errNoEntries': 'Plik nie zawiera prawidłowych wpisów pracy.',
+      'data.dateUnknown': 'Data nieznana',
+      'data.backupDate': 'Data zapisania: {date}',
+      'data.restoreKicker': 'Przenieś dane',
+      'data.restoreTitle': 'Zastąpić dane w telefonie?',
+      'data.noName': 'bez nazwy',
+      'data.restoreDesc': 'Plik: {fileName}. Teraz w telefonie: {types} i {entries}. Jeśli naciśniesz „Zastąp”, znikną, a pozostaną dane z pliku.',
+      'data.replace': 'Zastąp',
+      'data.readError': 'Nie udało się odczytać pliku. Spróbuj ponownie.'
+    }
+  };
+
+  function readStoredLang() {
+    try {
+      const value = localStorage.getItem(LANG_KEY);
+      if (SUPPORTED.includes(value)) return value;
+    } catch (error) { /* storage is not available: use the default */ }
+    return DEFAULT_LANG;
+  }
+
+  let current = readStoredLang();
+
+  function getLang() {
+    return current;
+  }
+
+  function pluralIndex(n, lang) {
+    const abs = Math.abs(Number(n) || 0);
+    if (lang === 'en') return abs === 1 ? 0 : 1;
+    const mod10 = abs % 10;
+    const mod100 = abs % 100;
+    if (lang === 'pl') {
+      if (abs === 1) return 0;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 1;
+      return 2;
+    }
+    if (mod10 === 1 && mod100 !== 11) return 0;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 1;
+    return 2;
+  }
+
+  function t(key, params) {
+    const dict = DICTS[current] || DICTS[DEFAULT_LANG];
+    let entry = dict[key];
+    if (entry == null) entry = DICTS[DEFAULT_LANG][key];
+    if (entry == null) return key;
+    let text = Array.isArray(entry) ? entry[Math.min(pluralIndex(params && params.n, current), entry.length - 1)] : entry;
+    if (params) {
+      text = text.replace(/\{(\w+)\}/g, (match, name) => (params[name] != null ? String(params[name]) : match));
+    }
+    return text;
+  }
+
+  function monthName(index) {
+    return MONTHS[current][index];
+  }
+  function monthGen(index) {
+    return MONTHS_GEN[current][index];
+  }
+  function weekdayName(index) {
+    return WEEKDAYS[current][index];
+  }
+
+  const pad2 = (n) => String(n).padStart(2, '0');
+  function localDateString(date) {
+    const d = date || new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function parseDateParts(dateStr) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ''));
+    if (!match) return null;
+    const y = Number(match[1]);
+    const m = Number(match[2]);
+    const d = Number(match[3]);
+    if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+    const date = new Date(y, m - 1, d);
+    if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null;
+    return { y, m, d, weekday: date.getDay() };
+  }
+
+  function formatDateHeading(dateStr) {
+    const parts = parseDateParts(dateStr);
+    if (!parts) return dateStr;
+    const now = new Date();
+    const today = localDateString(now);
+    const yesterday = localDateString(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    const dayMonth = parts.d + ' ' + monthGen(parts.m - 1);
+    if (dateStr === today) return t('date.today', { date: dayMonth });
+    if (dateStr === yesterday) return t('date.yesterday', { date: dayMonth });
+    return weekdayName(parts.weekday) + ', ' + dayMonth;
+  }
+
+  function formatDateLong(dateStr) {
+    const parts = parseDateParts(dateStr);
+    if (!parts) return dateStr;
+    return t('date.long', { d: parts.d, month: monthGen(parts.m - 1), year: parts.y });
+  }
+
+  function formatBackupDate(isoText) {
+    const date = isoText ? new Date(isoText) : null;
+    if (!date || Number.isNaN(date.getTime())) return t('data.dateUnknown');
+    return formatDateLong(localDateString(date));
+  }
+
+  /* ---------- Built-in work types and units ---------- */
+
+  function typeName(type) {
+    if (!type) return '';
+    const seed = SEED[type.id];
+    if (!seed) return type.name;
+    const known = Object.keys(seed.names).some((lang) => seed.names[lang].toLowerCase() === String(type.name || '').toLowerCase());
+    return known ? seed.names[current] : type.name;
+  }
+
+  function canonicalTypeName(id, name) {
+    const clean = String(name == null ? '' : name).trim().replace(/\s+/g, ' ');
+    const seed = SEED[id];
+    if (!seed) return clean;
+    const known = Object.keys(seed.names).some((lang) => seed.names[lang].toLowerCase() === clean.toLowerCase());
+    return known ? seed.names.uk : clean;
+  }
+
+  function findUnit(value) {
+    const text = String(value == null ? '' : value).trim().toLowerCase();
+    if (!text) return null;
+    return UNITS.find((info) => Object.keys(info.forms).some((lang) => info.forms[lang].toLowerCase() === text)) || null;
+  }
+  function unitLabel(unit) {
+    const info = findUnit(unit);
+    return info ? info.forms[current] : String(unit == null ? '' : unit);
+  }
+  function unitKey(unit) {
+    const info = findUnit(unit);
+    return info ? info.key : String(unit == null ? '' : unit).trim();
+  }
+  function canonicalUnit(unit) {
+    const info = findUnit(unit);
+    if (info) return info.key;
+    return String(unit == null ? '' : unit).trim().replace(/\s+/g, ' ');
+  }
+  function unitSuggestions() {
+    return UNITS.map((info) => info.forms[current]);
+  }
+  function unitChips() {
+    return UNIT_CHIPS.slice();
+  }
+
+  /* ---------- Static page text and language button ---------- */
+
+  const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const GLOBE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>';
+
+  function applyStatic() {
+    document.documentElement.lang = current;
+    document.title = t('app.title');
+    const desc = document.querySelector('meta[name="description"]');
+    if (desc) desc.setAttribute('content', t('app.description'));
+    const kicker = document.querySelector('.brand-kicker');
+    if (kicker) kicker.textContent = t('brand.kicker');
+    const name = document.querySelector('.brand-name');
+    if (name) name.textContent = t('brand.name');
+    const nav = document.getElementById('bottom-nav');
+    if (nav) nav.setAttribute('aria-label', t('nav.label'));
+    const noscript = document.querySelector('noscript');
+    if (noscript) noscript.textContent = t('nav.noscript');
+    const btn = document.getElementById('lang-open-btn');
+    if (btn) {
+      const label = btn.querySelector('span');
+      if (label) label.textContent = LANG_SHORT[current];
+      btn.setAttribute('aria-label', t('lang.buttonAria', { language: LANG_NAMES[current] }));
+    }
+  }
+
+  let sheetNodes = [];
+
+  function clearSheetNodes() {
+    if (!sheetNodes.length) return;
+    sheetNodes.forEach((node) => node.remove());
+    sheetNodes = [];
+    document.body.classList.remove('modal-open');
+  }
+
+  function closeSheet() {
+    clearSheetNodes();
+    const btn = document.getElementById('lang-open-btn');
+    if (btn) btn.focus({ preventScroll: true });
+  }
+
+  function mountSheet(html, focusSelector) {
+    clearSheetNodes();
+    const root = document.getElementById('modal-root') || document.body;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = html;
+    sheetNodes = Array.from(wrap.children);
+    sheetNodes.forEach((node) => root.appendChild(node));
+    document.body.classList.add('modal-open');
+    if (focusSelector) {
+      const el = root.querySelector(focusSelector);
+      if (el) el.focus({ preventScroll: true });
+    }
+  }
+
+  function openLanguageSheet() {
+    const options = SUPPORTED.map((lang) => {
+      const active = lang === current;
+      return '<button type="button" class="lang-option' + (active ? ' is-active' : '') + '" data-lang-action="pick" data-lang="' + lang + '" lang="' + lang + '" aria-pressed="' + active + '">' +
+        '<span>' + esc(LANG_NAMES[lang]) + '</span>' +
+        '<span class="lang-option-check" aria-hidden="true">✓</span>' +
+      '</button>';
+    }).join('');
+
+    mountSheet(
+      '<div class="modal-backdrop" data-lang-action="close"></div>' +
+      '<div class="sheet lang-sheet" role="dialog" aria-modal="true" aria-labelledby="lang-title">' +
+        '<div class="sheet-handle" aria-hidden="true"></div>' +
+        '<div class="sheet-head">' +
+          '<div>' +
+            '<span class="sheet-kicker">' + esc(t('lang.kicker')) + '</span>' +
+            '<h2 id="lang-title">' + esc(t('lang.title')) + '</h2>' +
+          '</div>' +
+          '<button type="button" class="icon-btn" data-lang-action="close" aria-label="' + esc(t('modal.close')) + '">✕</button>' +
+        '</div>' +
+        '<div class="lang-list">' + options + '</div>' +
+      '</div>',
+      '.lang-option.is-active'
+    );
+  }
+
+  function setLang(lang) {
+    if (!SUPPORTED.includes(lang)) return false;
+    const changed = lang !== current;
+    current = lang;
+    try {
+      localStorage.setItem(LANG_KEY, current);
+    } catch (error) {
+      console.warn('Не вдалося зберегти мову / Could not save the language');
+    }
+    applyStatic();
+    if (changed) {
+      window.dispatchEvent(new CustomEvent('santehnik:langchange', { detail: { lang: current } }));
+    }
+    return changed;
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target.closest && event.target.closest('[data-lang-action]');
+    if (target) {
+      const action = target.dataset.langAction;
+      if (action === 'close') closeSheet();
+      else if (action === 'pick') {
+        const next = target.dataset.lang;
+        closeSheet();
+        if (next !== current) setLang(next);
+      }
+      return;
+    }
+    if (event.target.closest && event.target.closest('#lang-open-btn')) {
+      openLanguageSheet();
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && sheetNodes.length) closeSheet();
+  });
+
+  function mountButton() {
+    const topbar = document.querySelector('.topbar');
+    if (!topbar || document.getElementById('lang-open-btn')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'lang-open-btn';
+    btn.className = 'topbar-btn lang-btn';
+    btn.innerHTML = GLOBE_ICON + '<span>' + esc(LANG_SHORT[current]) + '</span>';
+    topbar.appendChild(btn);
+    applyStatic();
+  }
+
+  window.SantehnikI18n = {
+    getLang: getLang,
+    setLang: setLang,
+    t: t,
+    locale: getLang,
+    supported: () => SUPPORTED.slice(),
+    monthName: monthName,
+    monthGen: monthGen,
+    weekdayName: weekdayName,
+    formatDateHeading: formatDateHeading,
+    formatDateLong: formatDateLong,
+    formatBackupDate: formatBackupDate,
+    typeName: typeName,
+    canonicalTypeName: canonicalTypeName,
+    unitLabel: unitLabel,
+    unitKey: unitKey,
+    canonicalUnit: canonicalUnit,
+    unitSuggestions: unitSuggestions,
+    unitChips: unitChips
+  };
+
+  applyStatic();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountButton);
+  } else {
+    mountButton();
+  }
+})();
