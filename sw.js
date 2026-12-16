@@ -1,9 +1,10 @@
 /* Offline cache for the plumber work log. Bump CACHE when app files change. */
-const CACHE = 'santehnik-v8';
+const CACHE = 'santehnik-v9';
 const ASSETS = [
   './',
   './styles.css',
   './data.css',
+  './i18n.js',
   './app.js',
   './backup.js',
   './manifest.webmanifest',
@@ -56,7 +57,7 @@ self.addEventListener('fetch', (event) => {
         const fallback = (await cache.match('./')) || (await cache.match('./index.html'));
         if (fallback) return fallback;
       }
-      return new Response('Немає з’єднання з інтернетом.', {
+      return new Response('Немає з’єднання з інтернетом. / No internet connection. / Brak połączenia z internetem.', {
         status: 503,
         headers: { 'Content-Type': 'text/plain; charset=utf-8' }
       });
