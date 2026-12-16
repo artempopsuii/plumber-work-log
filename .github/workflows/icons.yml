@@ -1,0 +1,32 @@
+name: Generate icons
+
+on:
+  push:
+    paths:
+      - '.github/workflows/icons.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  icons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Generate PNG icons
+        run: node tools/make-icons.mjs
+      - name: Commit icons
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add icons/*.png
+          if git diff --cached --quiet; then
+            echo "Icons are already up to date"
+          else
+            git commit -m "Regenerate app icons"
+            git push
+          fi
