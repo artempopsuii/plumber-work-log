@@ -240,7 +240,6 @@
     if (!sheetNodes.length) return;
     sheetNodes.forEach((node) => node.remove());
     sheetNodes = [];
-    pendingRestore = null;
     document.body.classList.remove('modal-open');
   }
 
@@ -261,6 +260,7 @@
 
   function openDataSheet() {
     const data = readData();
+    pendingRestore = null;
     mountSheet(
       '<div class="modal-backdrop" data-backup-action="close"></div>' +
       '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="backup-title">' +
@@ -313,6 +313,7 @@
       '</div>',
       '.sheet-actions .btn-secondary'
     );
+    pendingRestore = parsed;
   }
 
   function startRestore() {
@@ -353,6 +354,7 @@
     const parsed = pendingRestore;
     if (!parsed) return;
     const saved = writeData(parsed.workTypes.map((t) => ({ ...t })), parsed.entries.map((e) => ({ ...e })));
+    pendingRestore = null;
     closeSheet();
     if (!saved) {
       showToast('Не вдалося зберегти дані. Перевірте пам’ять телефона.', true);
@@ -366,7 +368,7 @@
     const target = event.target.closest && event.target.closest('[data-backup-action]');
     if (target) {
       const action = target.dataset.backupAction;
-      if (action === 'close') closeSheet();
+      if (action === 'close') { pendingRestore = null; closeSheet(); }
       else if (action === 'save') saveBackup();
       else if (action === 'pick') startRestore();
       else if (action === 'confirm') confirmRestore();
@@ -378,7 +380,7 @@
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && sheetNodes.length) closeSheet();
+    if (event.key === 'Escape' && sheetNodes.length) { pendingRestore = null; closeSheet(); }
   });
 
   function mountButton() {
