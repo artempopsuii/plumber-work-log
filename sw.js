@@ -1,9 +1,11 @@
 /* Offline cache for the plumber work log. Bump CACHE when app files change. */
-const CACHE = 'santehnik-v6';
+const CACHE = 'santehnik-v7';
 const ASSETS = [
   './',
   './styles.css',
+  './data.css',
   './app.js',
+  './backup.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-180.png',
