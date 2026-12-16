@@ -3,14 +3,13 @@
 (() => {
   'use strict';
 
+  const I18n = window.SantehnikI18n;
+  const t = (key, params) => I18n.t(key, params);
+
   const STORAGE_KEY = 'santehnik.v1';
   const BACKUP_APP = 'santehnik-work-log';
   const BACKUP_VERSION = 1;
   const RESTORE_FILE_ID = 'restore-file';
-  const MONTHS_GEN = [
-    'січня', 'лютого', 'березня', 'квітня', 'травня', 'червня',
-    'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'
-  ];
 
   const pad2 = (n) => String(n).padStart(2, '0');
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -36,16 +35,8 @@
     return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d;
   }
 
-  function plural(n, one, few, many) {
-    const abs = Math.abs(Number(n) || 0);
-    const mod10 = abs % 10;
-    const mod100 = abs % 100;
-    if (mod10 === 1 && mod100 !== 11) return one;
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
-    return many;
-  }
-  function typesLabel(n) { return n + ' ' + plural(n, 'вид робіт', 'види робіт', 'видів робіт'); }
-  function entriesLabel(n) { return n + ' ' + plural(n, 'запис', 'записи', 'записів'); }
+  function typesLabel(n) { return t('count.types', { n: n }); }
+  function entriesLabel(n) { return t('count.entries', { n: n }); }
 
   function normalizeType(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -159,7 +150,7 @@
     if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: fileName });
-        showToast('Файл «' + fileName + '» готовий');
+        showToast(t('data.fileReady', { fileName: fileName }));
         return;
       } catch (error) {
         if (error && error.name === 'AbortError') return; // user closed the share sheet
@@ -168,7 +159,7 @@
     }
 
     downloadBlob(blob, fileName);
-    showToast('Файл «' + fileName + '» завантажено');
+    showToast(t('data.fileDownloaded', { fileName: fileName }));
   }
 
   function parseBackupText(text) {
@@ -176,13 +167,13 @@
     try {
       parsed = JSON.parse(String(text || ''));
     } catch (error) {
-      return { ok: false, error: 'Це не файл резервної копії. Виберіть файл santehnik-…json.' };
+      return { ok: false, error: t('data.errNotBackupFile') };
     }
     if (!parsed || typeof parsed !== 'object' || parsed.app !== BACKUP_APP || !Array.isArray(parsed.workTypes) || !Array.isArray(parsed.entries)) {
-      return { ok: false, error: 'Це не файл резервної копії застосунку «Сантехнік».' };
+      return { ok: false, error: t('data.errNotAppBackup') };
     }
     if (Number(parsed.version) > BACKUP_VERSION) {
-      return { ok: false, error: 'Цей файл створено новішою версією застосунку. Оновіть застосунок.' };
+      return { ok: false, error: t('data.errNewerVersion') };
     }
 
     const workTypes = [];
@@ -206,20 +197,14 @@
     }
 
     if (parsed.workTypes.length && !workTypes.length) {
-      return { ok: false, error: 'У файлі немає правильних видів робіт.' };
+      return { ok: false, error: t('data.errNoTypes') };
     }
     if (parsed.entries.length && !entries.length) {
-      return { ok: false, error: 'У файлі немає правильних записів робіт.' };
+      return { ok: false, error: t('data.errNoEntries') };
     }
 
     const exportedAt = typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '';
     return { ok: true, workTypes: workTypes, entries: entries, exportedAt: exportedAt };
-  }
-
-  function formatBackupDate(isoText) {
-    const date = isoText ? new Date(isoText) : null;
-    if (!date || Number.isNaN(date.getTime())) return 'Дата невідома';
-    return date.getDate() + ' ' + MONTHS_GEN[date.getMonth()] + ' ' + date.getFullYear() + ' року';
   }
 
   function writeData(workTypes, entries) {
@@ -235,16 +220,23 @@
 
   let sheetNodes = [];
   let pendingRestore = null;
+  let activeSheet = null;
 
-  function closeSheet() {
+  function clearSheetNodes() {
     if (!sheetNodes.length) return;
     sheetNodes.forEach((node) => node.remove());
     sheetNodes = [];
     document.body.classList.remove('modal-open');
   }
 
+  function closeSheet() {
+    clearSheetNodes();
+    activeSheet = null;
+    pendingRestore = null;
+  }
+
   function mountSheet(html, focusSelector) {
-    closeSheet();
+    clearSheetNodes();
     const root = document.getElementById('modal-root') || document.body;
     const wrap = document.createElement('div');
     wrap.innerHTML = html;
@@ -261,26 +253,27 @@
   function openDataSheet() {
     const data = readData();
     pendingRestore = null;
+    activeSheet = { type: 'data' };
     mountSheet(
       '<div class="modal-backdrop" data-backup-action="close"></div>' +
       '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="backup-title">' +
         '<div class="sheet-handle" aria-hidden="true"></div>' +
         '<div class="sheet-head">' +
           '<div>' +
-            '<span class="sheet-kicker">Дані</span>' +
-            '<h2 id="backup-title">Зберегти або перенести</h2>' +
+            '<span class="sheet-kicker">' + esc(t('data.kicker')) + '</span>' +
+            '<h2 id="backup-title">' + esc(t('data.title')) + '</h2>' +
           '</div>' +
-          '<button type="button" class="icon-btn" data-backup-action="close" aria-label="Закрити">✕</button>' +
+          '<button type="button" class="icon-btn" data-backup-action="close" aria-label="' + esc(t('modal.close')) + '">✕</button>' +
         '</div>' +
         '<div class="data-stats">' +
-          '<div class="data-stat"><strong>' + data.workTypes.length + '</strong><span>видів робіт</span></div>' +
-          '<div class="data-stat"><strong>' + data.entries.length + '</strong><span>записів робіт</span></div>' +
+          '<div class="data-stat"><strong>' + data.workTypes.length + '</strong><span>' + esc(t('data.typesStat')) + '</span></div>' +
+          '<div class="data-stat"><strong>' + data.entries.length + '</strong><span>' + esc(t('data.entriesStat')) + '</span></div>' +
         '</div>' +
         '<div class="data-actions">' +
-          '<button type="button" class="btn btn-primary btn-xl" data-backup-action="save">Зберегти дані</button>' +
-          '<button type="button" class="btn btn-ghost btn-xl" data-backup-action="pick">Перенести дані</button>' +
+          '<button type="button" class="btn btn-primary btn-xl" data-backup-action="save">' + esc(t('data.save')) + '</button>' +
+          '<button type="button" class="btn btn-ghost btn-xl" data-backup-action="pick">' + esc(t('data.transfer')) + '</button>' +
         '</div>' +
-        '<p class="form-note data-note"><span>«Зберегти дані» створить один файл із усіма видами робіт і записами. «Перенести дані» прочитає такий файл. Файл не йде в інтернет.</span></p>' +
+        '<p class="form-note data-note"><span>' + esc(t('data.note')) + '</span></p>' +
       '</div>',
       '[data-backup-action="save"]'
     );
@@ -289,26 +282,31 @@
   function openRestoreConfirm(parsed, fileName) {
     const data = readData();
     pendingRestore = parsed;
+    activeSheet = { type: 'restore', parsed: parsed, fileName: fileName };
     mountSheet(
       '<div class="modal-backdrop" data-backup-action="close"></div>' +
       '<div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="backup-title" aria-describedby="backup-desc">' +
         '<div class="sheet-handle" aria-hidden="true"></div>' +
         '<div class="sheet-head">' +
           '<div>' +
-            '<span class="sheet-kicker">Перенести дані</span>' +
-            '<h2 id="backup-title">Замінити дані в телефоні?</h2>' +
+            '<span class="sheet-kicker">' + esc(t('data.restoreKicker')) + '</span>' +
+            '<h2 id="backup-title">' + esc(t('data.restoreTitle')) + '</h2>' +
           '</div>' +
-          '<button type="button" class="icon-btn" data-backup-action="close" aria-label="Закрити">✕</button>' +
+          '<button type="button" class="icon-btn" data-backup-action="close" aria-label="' + esc(t('modal.close')) + '">✕</button>' +
         '</div>' +
         '<div class="data-stats">' +
-          '<div class="data-stat"><strong>' + parsed.workTypes.length + '</strong><span>видів робіт</span></div>' +
-          '<div class="data-stat"><strong>' + parsed.entries.length + '</strong><span>записів робіт</span></div>' +
+          '<div class="data-stat"><strong>' + parsed.workTypes.length + '</strong><span>' + esc(t('data.typesStat')) + '</span></div>' +
+          '<div class="data-stat"><strong>' + parsed.entries.length + '</strong><span>' + esc(t('data.entriesStat')) + '</span></div>' +
         '</div>' +
-        '<p class="data-backup-date">Дата збереження: ' + esc(formatBackupDate(parsed.exportedAt)) + '</p>' +
-        '<p class="confirm-text" id="backup-desc">Файл: ' + esc(fileName || 'без назви') + '. Зараз у телефоні: ' + esc(typesLabel(data.workTypes.length)) + ' і ' + esc(entriesLabel(data.entries.length)) + '. Якщо натиснути «Замінити», вони зникнуть, і залишаться дані з файлу.</p>' +
+        '<p class="data-backup-date">' + esc(t('data.backupDate', { date: I18n.formatBackupDate(parsed.exportedAt) })) + '</p>' +
+        '<p class="confirm-text" id="backup-desc">' + esc(t('data.restoreDesc', {
+          fileName: fileName || t('data.noName'),
+          types: typesLabel(data.workTypes.length),
+          entries: entriesLabel(data.entries.length)
+        })) + '</p>' +
         '<div class="sheet-actions">' +
-          '<button type="button" class="btn btn-secondary" data-backup-action="close">Скасувати</button>' +
-          '<button type="button" class="btn btn-primary" data-backup-action="confirm">Замінити</button>' +
+          '<button type="button" class="btn btn-secondary" data-backup-action="close">' + esc(t('common.cancel')) + '</button>' +
+          '<button type="button" class="btn btn-primary" data-backup-action="confirm">' + esc(t('data.replace')) + '</button>' +
         '</div>' +
       '</div>',
       '.sheet-actions .btn-secondary'
@@ -345,19 +343,19 @@
       openRestoreConfirm(parsed, file.name);
     };
     reader.onerror = () => {
-      showToast('Не вдалося прочитати файл. Спробуйте ще раз.', true);
+      showToast(t('data.readError'), true);
     };
     reader.readAsText(file);
   }
 
   function confirmRestore() {
-    const parsed = pendingRestore;
+    const parsed = pendingRestore || (activeSheet && activeSheet.type === 'restore' ? activeSheet.parsed : null);
     if (!parsed) return;
     const saved = writeData(parsed.workTypes.map((t) => ({ ...t })), parsed.entries.map((e) => ({ ...e })));
     pendingRestore = null;
     closeSheet();
     if (!saved) {
-      showToast('Не вдалося зберегти дані. Перевірте пам’ять телефона.', true);
+      showToast(t('err.saveFailed'), true);
       return;
     }
     // Reload so the whole app shows the imported data with the saved prices.
@@ -368,7 +366,7 @@
     const target = event.target.closest && event.target.closest('[data-backup-action]');
     if (target) {
       const action = target.dataset.backupAction;
-      if (action === 'close') { pendingRestore = null; closeSheet(); }
+      if (action === 'close') closeSheet();
       else if (action === 'save') saveBackup();
       else if (action === 'pick') startRestore();
       else if (action === 'confirm') confirmRestore();
@@ -380,8 +378,13 @@
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && sheetNodes.length) { pendingRestore = null; closeSheet(); }
+    if (event.key === 'Escape' && sheetNodes.length) closeSheet();
   });
+
+  function updateButtonLabel() {
+    const btn = document.getElementById('backup-open-btn');
+    if (btn) btn.textContent = t('data.button');
+  }
 
   function mountButton() {
     const topbar = document.querySelector('.topbar');
@@ -390,9 +393,15 @@
     btn.type = 'button';
     btn.id = 'backup-open-btn';
     btn.className = 'topbar-btn';
-    btn.textContent = 'Дані';
+    btn.textContent = t('data.button');
     topbar.appendChild(btn);
   }
+
+  window.addEventListener('santehnik:langchange', () => {
+    updateButtonLabel();
+    if (activeSheet && activeSheet.type === 'data') openDataSheet();
+    else if (activeSheet && activeSheet.type === 'restore') openRestoreConfirm(activeSheet.parsed, activeSheet.fileName);
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mountButton);
