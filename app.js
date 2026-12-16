@@ -1,33 +1,21 @@
 (() => {
   'use strict';
 
+  const I18n = window.SantehnikI18n;
+  const t = (key, params) => I18n.t(key, params);
+
   /* =========================================================
      Constants
      ========================================================= */
 
   const STORAGE_KEY = 'santehnik.v1';
   const MONEY_LOCALE = 'pl-PL';
-
-  const MONTHS = [
-    'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',
-    'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'
-  ];
-  const MONTHS_GEN = [
-    'січня', 'лютого', 'березня', 'квітня', 'травня', 'червня',
-    'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'
-  ];
-  const WEEKDAYS = [
-    'Неділя', 'Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П\u2019ятниця', 'Субота'
-  ];
-  const UNIT_SUGGESTIONS = [
-    'метр', 'штука', 'точка', 'комплект', 'секція', 'квадратний метр', 'погонний метр'
-  ];
-  const UNIT_CHIPS = ['метр', 'штука', 'точка', 'комплект'];
   const TYPE_COLORS = [
     '#5B9BFF', '#FFB454', '#4FD1B5', '#B794F6', '#F68BC2', '#4CC9E8', '#FF9A6B', '#A8B6CC'
   ];
 
   // Ready examples. Prices are only a starting point: Artem can edit or delete them.
+  // The name and unit are kept in Ukrainian in the saved data; i18n.js shows them in the chosen language.
   const SEED_TYPES = [
     { id: 'seed-pipe-16', name: 'Труба 16 мм', unit: 'метр', priceGr: 1200 },
     { id: 'seed-pipe-20', name: 'Труба 20 мм', unit: 'метр', priceGr: 1500 },
@@ -77,19 +65,11 @@
     return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
   }
 
-  function plural(n, one, few, many) {
-    const abs = Math.abs(Number(n) || 0);
-    const mod10 = abs % 10;
-    const mod100 = abs % 100;
-    if (mod10 === 1 && mod100 !== 11) return one;
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
-    return many;
-  }
   function entriesCountLabel(n) {
-    return `${n} ${plural(n, 'запис', 'записи', 'записів')}`;
+    return t('count.entries', { n });
   }
   function typesCountLabel(n) {
-    return `${n} ${plural(n, 'вид робіт', 'види робіт', 'видів робіт')}`;
+    return t('count.types', { n });
   }
 
   /* =========================================================
@@ -138,21 +118,11 @@
   }
 
   function dateHeading(dateStr) {
-    const nowDate = new Date();
-    const today = localDateString(nowDate);
-    const yesterday = localDateString(new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - 1));
-    const parts = parseDateParts(dateStr);
-    if (!parts) return dateStr;
-    const dayMonth = `${parts.d} ${MONTHS_GEN[parts.m - 1]}`;
-    if (dateStr === today) return `Сьогодні, ${dayMonth}`;
-    if (dateStr === yesterday) return `Вчора, ${dayMonth}`;
-    return `${WEEKDAYS[parts.weekday]}, ${dayMonth}`;
+    return I18n.formatDateHeading(dateStr);
   }
 
   function formatDateLong(dateStr) {
-    const parts = parseDateParts(dateStr);
-    if (!parts) return dateStr;
-    return `${parts.d} ${MONTHS_GEN[parts.m - 1]} ${parts.y} року`;
+    return I18n.formatDateLong(dateStr);
   }
 
   // Accepts "12", "12,5" or "12.5" and returns thousandths, or null when invalid.
@@ -226,7 +196,7 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, workTypes, entries }));
       return true;
     } catch (error) {
-      console.warn('Не вдалося зберегти дані', error);
+      console.warn('Could not save the data', error);
       return false;
     }
   }
@@ -236,7 +206,7 @@
     try {
       raw = localStorage.getItem(STORAGE_KEY);
     } catch (error) {
-      console.warn('Не вдалося прочитати дані', error);
+      console.warn('Could not read the data', error);
     }
 
     if (raw !== null) {
@@ -249,7 +219,7 @@
           };
         }
       } catch (error) {
-        console.warn('Збережені дані пошкоджені', error);
+        console.warn('Saved data is damaged', error);
       }
     }
 
@@ -301,7 +271,7 @@
   }
   function entryDisplayName(entry) {
     const type = state.workTypes.find((item) => item.id === entry.typeId);
-    return type ? type.name : entry.name;
+    return type ? I18n.typeName(type) : entry.name;
   }
 
   // Same work type (and same unit) is added together: quantity and cost.
@@ -309,7 +279,7 @@
   function buildGroups(entries) {
     const map = new Map();
     for (const entry of entries) {
-      const key = `${entry.typeId}|${entry.unit}`;
+      const key = `${entry.typeId}|${I18n.unitKey(entry.unit)}`;
       let group = map.get(key);
       if (!group) {
         group = {
@@ -327,7 +297,7 @@
       group.costGr += costGrFor(entry.qtyMilli, entry.priceGr);
       group.count += 1;
     }
-    return Array.from(map.values()).sort((a, b) => b.costGr - a.costGr || a.name.localeCompare(b.name, 'uk'));
+    return Array.from(map.values()).sort((a, b) => b.costGr - a.costGr || a.name.localeCompare(b.name, I18n.locale()));
   }
 
   function colorForType(id) {
@@ -367,15 +337,15 @@
 
   function renderNav() {
     const tabs = [
-      { id: 'home', label: 'Головна', icon: 'home' },
-      { id: 'add', label: 'Додати', icon: 'plus' },
-      { id: 'types', label: 'Види робіт', icon: 'tag' }
+      { id: 'home', label: t('nav.home'), icon: 'home' },
+      { id: 'add', label: t('nav.add'), icon: 'plus' },
+      { id: 'types', label: t('nav.types'), icon: 'tag' }
     ];
     navEl.innerHTML = tabs.map((tab) => {
       const active = state.tab === tab.id;
       return `<button type="button" class="nav-item${active ? ' is-active' : ''}" data-action="go-tab" data-tab="${tab.id}"${active ? ' aria-current="page"' : ''}>
         <span class="nav-icon">${icon(tab.icon)}</span>
-        <span class="nav-label">${tab.label}</span>
+        <span class="nav-label">${esc(tab.label)}</span>
       </button>`;
     }).join('');
   }
@@ -396,43 +366,43 @@
       ? (year === nowDate.getFullYear() && month === nowDate.getMonth() + 1)
       : year === nowDate.getFullYear();
 
-    const title = isMonth ? `${MONTHS[month - 1]} ${year}` : `${year} рік`;
-    const emptySummaryText = isMonth ? 'За цей місяць робіт ще немає.' : 'За цей рік робіт ще немає.';
+    const title = isMonth ? `${I18n.monthName(month - 1)} ${year}` : t('home.yearTitle', { year });
+    const emptySummaryText = isMonth ? t('home.emptyMonth') : t('home.emptyYear');
 
     const toolbar = `
       <div class="home-toolbar">
-        <div class="segmented" role="group" aria-label="Як показати">
-          <button type="button" class="seg-btn${isMonth ? ' is-active' : ''}" data-action="set-mode" data-mode="month" aria-pressed="${isMonth}">Місяць</button>
-          <button type="button" class="seg-btn${!isMonth ? ' is-active' : ''}" data-action="set-mode" data-mode="year" aria-pressed="${!isMonth}">Рік</button>
+        <div class="segmented" role="group" aria-label="${esc(t('home.modeGroup'))}">
+          <button type="button" class="seg-btn${isMonth ? ' is-active' : ''}" data-action="set-mode" data-mode="month" aria-pressed="${isMonth}">${esc(t('home.month'))}</button>
+          <button type="button" class="seg-btn${!isMonth ? ' is-active' : ''}" data-action="set-mode" data-mode="year" aria-pressed="${!isMonth}">${esc(t('home.year'))}</button>
         </div>
-        ${isCurrentPeriod ? '' : `<button type="button" class="today-btn" data-action="go-today" aria-label="Перейти до поточного ${isMonth ? 'місяця' : 'року'}">Зараз</button>`}
+        ${isCurrentPeriod ? '' : `<button type="button" class="today-btn" data-action="go-today" aria-label="${esc(isMonth ? t('home.goCurrentMonth') : t('home.goCurrentYear'))}">${esc(t('home.now'))}</button>`}
       </div>`;
 
     const summary = `
       <article class="summary-card" aria-labelledby="period-title">
         <div class="summary-orbit" aria-hidden="true"></div>
         <div class="period-nav">
-          <button type="button" class="period-arrow" data-action="prev-period" aria-label="${isMonth ? 'Попередній місяць' : 'Попередній рік'}">${icon('chevronLeft')}</button>
+          <button type="button" class="period-arrow" data-action="prev-period" aria-label="${esc(isMonth ? t('home.prevMonth') : t('home.prevYear'))}">${icon('chevronLeft')}</button>
           <div class="period-heading">
-            <span class="period-kicker">${isMonth ? 'Місяць' : 'Рік'}</span>
-            <h2 id="period-title">${title}</h2>
+            <span class="period-kicker">${esc(isMonth ? t('home.month') : t('home.year'))}</span>
+            <h2 id="period-title">${esc(title)}</h2>
           </div>
-          <button type="button" class="period-arrow" data-action="next-period" aria-label="${isMonth ? 'Наступний місяць' : 'Наступний рік'}">${icon('chevronRight')}</button>
+          <button type="button" class="period-arrow" data-action="next-period" aria-label="${esc(isMonth ? t('home.nextMonth') : t('home.nextYear'))}">${icon('chevronRight')}</button>
         </div>
 
-        <p class="summary-label">${isMonth ? 'Зароблено за місяць' : 'Зароблено за рік'}</p>
+        <p class="summary-label">${esc(isMonth ? t('home.earnedMonth') : t('home.earnedYear'))}</p>
         <p class="summary-total">${formatMoney(totalGr)}</p>
 
         <div class="summary-stats">
-          <div class="stat-box"><span>Робіт</span><strong>${periodEntries.length}</strong></div>
-          <div class="stat-box"><span>Видів робіт</span><strong>${groups.length}</strong></div>
+          <div class="stat-box"><span>${esc(t('home.jobs'))}</span><strong>${periodEntries.length}</strong></div>
+          <div class="stat-box"><span>${esc(t('home.workTypes'))}</span><strong>${groups.length}</strong></div>
         </div>
 
         <div class="breakdown">
-          <div class="breakdown-head"><span>Скільки зроблено</span><span>Сума</span></div>
+          <div class="breakdown-head"><span>${esc(t('home.done'))}</span><span>${esc(t('home.amount'))}</span></div>
           ${groups.length
             ? groups.map(renderSummaryRow).join('')
-            : `<p class="breakdown-empty">${emptySummaryText}</p>`}
+            : `<p class="breakdown-empty">${esc(emptySummaryText)}</p>`}
         </div>
       </article>`;
 
@@ -442,8 +412,8 @@
         ${summary}
         <section aria-labelledby="entries-title">
           <div class="section-head">
-            <h2 id="entries-title">Записи за місяць</h2>
-            <span class="count-pill">${entriesCountLabel(periodEntries.length)}</span>
+            <h2 id="entries-title">${esc(t('home.monthEntries'))}</h2>
+            <span class="count-pill">${esc(entriesCountLabel(periodEntries.length))}</span>
           </div>
           ${renderMonthEntries(periodEntries)}
         </section>`;
@@ -454,7 +424,7 @@
       ${summary}
       <section aria-labelledby="months-title">
         <div class="section-head">
-          <h2 id="months-title">Місяці ${year} року</h2>
+          <h2 id="months-title">${esc(t('home.monthsOfYear', { year }))}</h2>
         </div>
         <div class="month-list">
           ${renderYearMonths(year)}
@@ -468,7 +438,7 @@
         <span class="type-dot" style="--dot:${colorForType(group.typeId)}" aria-hidden="true"></span>
         <div class="breakdown-info">
           <span class="breakdown-name">${esc(group.name)}</span>
-          <span class="breakdown-qty">${formatQty(group.qtyMilli)} ${esc(group.unit)}</span>
+          <span class="breakdown-qty">${formatQty(group.qtyMilli)} ${esc(I18n.unitLabel(group.unit))}</span>
         </div>
         <span class="breakdown-cost">${formatMoney(group.costGr)}</span>
       </div>`;
@@ -479,9 +449,9 @@
       return `
         <div class="empty-card">
           <div class="empty-icon">${icon('clipboard')}</div>
-          <h3>Тут з’являться ваші роботи</h3>
-          <p>Додайте перший запис за цей місяць. Кількість і вартість порахуємо самі.</p>
-          <button type="button" class="btn btn-primary" data-action="go-tab" data-tab="add">${icon('plus')} Додати роботу</button>
+          <h3>${esc(t('home.emptyTitle'))}</h3>
+          <p>${esc(t('home.emptyText'))}</p>
+          <button type="button" class="btn btn-primary" data-action="go-tab" data-tab="add">${icon('plus')} ${esc(t('home.addWork'))}</button>
         </div>`;
     }
 
@@ -507,6 +477,7 @@
 
   function renderEntryCard(entry) {
     const name = entryDisplayName(entry);
+    const unit = I18n.unitLabel(entry.unit);
     const costGr = costGrFor(entry.qtyMilli, entry.priceGr);
     return `
       <article class="entry-card" style="--dot:${colorForType(entry.typeId)}">
@@ -517,8 +488,8 @@
             <span class="entry-cost">${formatMoney(costGr)}</span>
           </div>
           <div class="entry-bottom">
-            <span class="entry-meta">${formatQty(entry.qtyMilli)} ${esc(entry.unit)} × ${formatMoney(entry.priceGr)}</span>
-            <button type="button" class="icon-btn entry-delete" data-action="ask-delete-entry" data-id="${esc(entry.id)}" aria-label="Видалити запис: ${esc(name)}, ${formatQty(entry.qtyMilli)} ${esc(entry.unit)}">${icon('trash')}</button>
+            <span class="entry-meta">${formatQty(entry.qtyMilli)} ${esc(unit)} × ${formatMoney(entry.priceGr)}</span>
+            <button type="button" class="icon-btn entry-delete" data-action="ask-delete-entry" data-id="${esc(entry.id)}" aria-label="${esc(t('home.deleteEntryAria', { name, qty: formatQty(entry.qtyMilli), unit }))}">${icon('trash')}</button>
           </div>
         </div>
       </article>`;
@@ -533,14 +504,16 @@
       const groups = buildGroups(monthEntries);
       const totalGr = totalCostGr(monthEntries);
       const isCurrent = year === nowDate.getFullYear() && month === nowDate.getMonth() + 1;
+      const monthLabel = I18n.monthName(month - 1);
       const meta = monthEntries.length
         ? `${entriesCountLabel(monthEntries.length)} · ${typesCountLabel(groups.length)}`
-        : 'Немає записів';
+        : t('home.noEntries');
+      const rowAria = `${monthLabel}: ${meta}, ${formatMoney(totalGr)}${isCurrent ? ', ' + t('home.currentMonth') : ''}`;
 
       rows.push(`
-        <button type="button" class="month-row${isCurrent ? ' is-current' : ''}${monthEntries.length ? '' : ' is-empty'}" data-action="open-month" data-month="${month}" aria-label="${esc(MONTHS[month - 1])}: ${esc(meta)}, ${formatMoney(totalGr)}${isCurrent ? ', поточний місяць' : ''}">
+        <button type="button" class="month-row${isCurrent ? ' is-current' : ''}${monthEntries.length ? '' : ' is-empty'}" data-action="open-month" data-month="${month}" aria-label="${esc(rowAria)}">
           <span class="month-row-main">
-            <span class="month-name">${MONTHS[month - 1]}${isCurrent ? '<span class="current-tag">Зараз</span>' : ''}</span>
+            <span class="month-name">${esc(monthLabel)}${isCurrent ? `<span class="current-tag">${esc(t('home.now'))}</span>` : ''}</span>
             <span class="month-meta">${esc(meta)}</span>
           </span>
           <span class="month-row-side">
@@ -567,8 +540,8 @@
   function renderAdd() {
     const head = `
       <section class="page-head">
-        <h2>Додати роботу</h2>
-        <p>Виберіть роботу, вкажіть кількість — вартість порахується сама.</p>
+        <h2>${esc(t('add.title'))}</h2>
+        <p>${esc(t('add.desc'))}</p>
       </section>`;
 
     if (!state.workTypes.length) {
@@ -576,65 +549,65 @@
         ${head}
         <div class="empty-card">
           <div class="empty-icon">${icon('tag')}</div>
-          <h3>Ще немає видів робіт</h3>
-          <p>Створіть перший вид робіт: назву, одиницю і ціну. Наприклад, «Труба 16 мм».</p>
-          <button type="button" class="btn btn-primary" data-action="open-type-form">${icon('plus')} Створити вид робіт</button>
+          <h3>${esc(t('add.noTypesTitle'))}</h3>
+          <p>${esc(t('add.noTypesText'))}</p>
+          <button type="button" class="btn btn-primary" data-action="open-type-form">${icon('plus')} ${esc(t('add.createType'))}</button>
         </div>`;
     }
 
     const preview = getAddPreview();
+    const unitHtml = preview.type ? esc(I18n.unitLabel(preview.type.unit)) : esc(t('add.defaultUnit'));
     const hintText = preview.type
-      ? `Ціна: ${formatMoney(preview.type.priceGr)} / ${esc(preview.type.unit)}`
-      : 'Спочатку виберіть вид роботи.';
+      ? t('add.price', { price: formatMoney(preview.type.priceGr), unit: unitHtml })
+      : esc(t('add.chooseTypeFirst'));
     const formulaText = !preview.type
-      ? 'Виберіть вид роботи зі списку'
+      ? esc(t('add.chooseTypeFromList'))
       : (preview.qtyMilli
-        ? `${formatQty(preview.qtyMilli)} ${esc(preview.type.unit)} × ${formatMoney(preview.type.priceGr)}`
-        : 'Вкажіть кількість');
-    const unitText = preview.type ? esc(preview.type.unit) : 'од.';
+        ? `${formatQty(preview.qtyMilli)} ${unitHtml} × ${formatMoney(preview.type.priceGr)}`
+        : esc(t('add.enterQty')));
 
     const options = [
-      '<option value="">Оберіть вид роботи</option>',
-      ...state.workTypes.map((type) => `<option value="${esc(type.id)}"${type.id === state.add.typeId ? ' selected' : ''}>${esc(type.name)} — ${formatMoney(type.priceGr)} / ${esc(type.unit)}</option>`)
+      `<option value="">${esc(t('add.typePlaceholder'))}</option>`,
+      ...state.workTypes.map((type) => `<option value="${esc(type.id)}"${type.id === state.add.typeId ? ' selected' : ''}>${esc(I18n.typeName(type))} — ${formatMoney(type.priceGr)} / ${esc(I18n.unitLabel(type.unit))}</option>`)
     ].join('');
 
     return `
       ${head}
       <form id="add-form" class="form-card" novalidate>
         <div class="field">
-          <label for="add-date">Дата</label>
+          <label for="add-date">${esc(t('field.date'))}</label>
           <input type="date" id="add-date" name="date" value="${esc(state.add.date)}" required>
           <p class="field-error" id="err-add-date" role="alert" hidden></p>
         </div>
 
         <div class="field">
-          <label for="add-type">Вид роботи</label>
+          <label for="add-type">${esc(t('field.workType'))}</label>
           <select id="add-type" name="typeId" required>${options}</select>
           <p class="hint" id="add-price-hint">${hintText}</p>
           <p class="field-error" id="err-add-type" role="alert" hidden></p>
         </div>
 
         <div class="field">
-          <label for="add-qty">Кількість</label>
+          <label for="add-qty">${esc(t('field.quantity'))}</label>
           <div class="qty-wrap">
             <input type="text" id="add-qty" name="qty" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0" value="${esc(state.add.qty)}" aria-describedby="add-qty-help">
-            <span class="qty-unit" id="add-unit" aria-hidden="true">${unitText}</span>
+            <span class="qty-unit" id="add-unit" aria-hidden="true">${unitHtml}</span>
           </div>
-          <p class="hint" id="add-qty-help">Наприклад: 12 або 12,5</p>
+          <p class="hint" id="add-qty-help">${esc(t('add.qtyHelp'))}</p>
           <p class="field-error" id="err-add-qty" role="alert" hidden></p>
         </div>
 
         <div class="calc-box" aria-live="polite">
           <div class="calc-info">
-            <span class="calc-label">Вартість роботи</span>
+            <span class="calc-label">${esc(t('add.cost'))}</span>
             <span class="calc-formula" id="calc-formula">${formulaText}</span>
           </div>
           <strong class="calc-total" id="calc-total">${formatMoney(preview.costGr)}</strong>
         </div>
 
-        <button type="submit" class="btn btn-primary btn-xl btn-block">${icon('plus')} Додати запис</button>
+        <button type="submit" class="btn btn-primary btn-xl btn-block">${icon('plus')} ${esc(t('add.submit'))}</button>
 
-        <p class="form-note">${icon('info')}<span>Ціна запам’ятається в записі. Якщо потім змінити ціну виду робіт, старі записи не зміняться.</span></p>
+        <p class="form-note">${icon('info')}<span>${esc(t('add.note'))}</span></p>
       </form>`;
   }
 
@@ -647,14 +620,14 @@
 
     const preview = getAddPreview();
     hint.textContent = preview.type
-      ? `Ціна: ${formatMoney(preview.type.priceGr)} / ${preview.type.unit}`
-      : 'Спочатку виберіть вид роботи.';
-    unit.textContent = preview.type ? preview.type.unit : 'од.';
+      ? t('add.price', { price: formatMoney(preview.type.priceGr), unit: I18n.unitLabel(preview.type.unit) })
+      : t('add.chooseTypeFirst');
+    unit.textContent = preview.type ? I18n.unitLabel(preview.type.unit) : t('add.defaultUnit');
     formula.textContent = !preview.type
-      ? 'Виберіть вид роботи зі списку'
+      ? t('add.chooseTypeFromList')
       : (preview.qtyMilli
-        ? `${formatQty(preview.qtyMilli)} ${preview.type.unit} × ${formatMoney(preview.type.priceGr)}`
-        : 'Вкажіть кількість');
+        ? `${formatQty(preview.qtyMilli)} ${I18n.unitLabel(preview.type.unit)} × ${formatMoney(preview.type.priceGr)}`
+        : t('add.enterQty'));
     total.textContent = formatMoney(preview.costGr);
   }
 
@@ -665,39 +638,41 @@
   function renderTypes() {
     const head = `
       <section class="page-head">
-        <h2>Види робіт</h2>
-        <p>Назва, одиниця і ціна за одну одиницю. Ціну можна змінювати будь-коли.</p>
+        <h2>${esc(t('types.title'))}</h2>
+        <p>${esc(t('types.desc'))}</p>
       </section>`;
 
     const list = state.workTypes.length
-      ? `<p class="types-count">${typesCountLabel(state.workTypes.length)}</p>
+      ? `<p class="types-count">${esc(typesCountLabel(state.workTypes.length))}</p>
          <div class="type-list">${state.workTypes.map(renderTypeCard).join('')}</div>
-         <p class="form-note types-note">${icon('info')}<span>Ціна в уже доданих записах не змінюється. Нова ціна діє тільки для нових записів.</span></p>`
+         <p class="form-note types-note">${icon('info')}<span>${esc(t('types.note'))}</span></p>`
       : `<div class="empty-card">
            <div class="empty-icon">${icon('tag')}</div>
-           <h3>Видів робіт ще немає</h3>
-           <p>Натисніть «Додати вид робіт» і вкажіть назву, одиницю та ціну. Наприклад: «Батарея», штука, 150 zł.</p>
+           <h3>${esc(t('types.emptyTitle'))}</h3>
+           <p>${esc(t('types.emptyText'))}</p>
          </div>`;
 
     return `
       ${head}
-      <button type="button" class="btn btn-primary btn-block types-add-btn" data-action="open-type-form">${icon('plus')} Додати вид робіт</button>
+      <button type="button" class="btn btn-primary btn-block types-add-btn" data-action="open-type-form">${icon('plus')} ${esc(t('types.add'))}</button>
       ${list}`;
   }
 
   function renderTypeCard(type) {
+    const name = I18n.typeName(type);
+    const unit = I18n.unitLabel(type.unit);
     return `
       <article class="type-card">
         <div class="type-card-head">
           <span class="type-dot" style="--dot:${colorForType(type.id)}" aria-hidden="true"></span>
           <div class="type-card-main">
-            <h3>${esc(type.name)}</h3>
-            <p><strong>${formatMoney(type.priceGr)}</strong> / ${esc(type.unit)}</p>
+            <h3>${esc(name)}</h3>
+            <p><strong>${formatMoney(type.priceGr)}</strong> / ${esc(unit)}</p>
           </div>
         </div>
         <div class="type-card-actions">
-          <button type="button" class="btn btn-ghost btn-small" data-action="open-type-form" data-id="${esc(type.id)}" aria-label="Змінити вид робіт: ${esc(type.name)}">${icon('edit')} Змінити</button>
-          <button type="button" class="icon-btn danger-ghost" data-action="ask-delete-type" data-id="${esc(type.id)}" aria-label="Видалити вид робіт: ${esc(type.name)}">${icon('trash')}</button>
+          <button type="button" class="btn btn-ghost btn-small" data-action="open-type-form" data-id="${esc(type.id)}" aria-label="${esc(t('types.editAria', { name }))}">${icon('edit')} ${esc(t('common.edit'))}</button>
+          <button type="button" class="icon-btn danger-ghost" data-action="ask-delete-type" data-id="${esc(type.id)}" aria-label="${esc(t('types.deleteAria', { name }))}">${icon('trash')}</button>
         </div>
       </article>`;
   }
@@ -725,10 +700,11 @@
         renderModal();
         return;
       }
+      const name = I18n.typeName(type);
       modalRoot.innerHTML = renderConfirmModal({
-        title: 'Видалити вид робіт?',
-        text: `«${esc(type.name)}» зникне зі списку. Записи, які вже додані, залишаться, але додати цю роботу знову буде неможливо.`,
-        confirmLabel: 'Видалити',
+        title: t('modal.deleteTypeTitle'),
+        text: esc(t('modal.deleteTypeText', { name })),
+        confirmLabel: t('modal.delete'),
         action: 'confirm-delete-type',
         id: type.id
       });
@@ -740,11 +716,12 @@
         return;
       }
       const name = entryDisplayName(entry);
+      const unit = I18n.unitLabel(entry.unit);
       const costGr = costGrFor(entry.qtyMilli, entry.priceGr);
       modalRoot.innerHTML = renderConfirmModal({
-        title: 'Видалити запис?',
-        text: `<strong>${esc(name)}</strong><br>${formatQty(entry.qtyMilli)} ${esc(entry.unit)} · ${formatDateLong(entry.date)}<br>Сума ${formatMoney(costGr)} зникне з підсумку.`,
-        confirmLabel: 'Видалити',
+        title: t('modal.deleteEntryTitle'),
+        text: `<strong>${esc(name)}</strong><br>${formatQty(entry.qtyMilli)} ${esc(unit)} · ${esc(formatDateLong(entry.date))}<br>${esc(t('modal.deleteEntryLine', { money: formatMoney(costGr) }))}`,
+        confirmLabel: t('modal.delete'),
         action: 'confirm-delete-entry',
         id: entry.id
       });
@@ -753,10 +730,10 @@
 
   function renderTypeFormModal(editId) {
     const editing = editId ? state.workTypes.find((item) => item.id === editId) : null;
-    const nameValue = editing ? editing.name : '';
-    const unitValue = editing ? editing.unit : '';
+    const nameValue = editing ? I18n.typeName(editing) : '';
+    const unitValue = editing ? I18n.unitLabel(editing.unit) : '';
     const priceValue = editing ? formatPriceInput(editing.priceGr) : '';
-    const activeUnit = unitValue.trim().toLowerCase();
+    const activeUnit = I18n.unitKey(unitValue);
 
     return `
       <div class="modal-backdrop" data-action="close-modal"></div>
@@ -765,47 +742,47 @@
           <div class="sheet-handle" aria-hidden="true"></div>
           <div class="sheet-head">
             <div>
-              <span class="sheet-kicker">${editing ? 'Змінити' : 'Новий'}</span>
-              <h2 id="modal-title">${editing ? 'Змінити вид робіт' : 'Новий вид робіт'}</h2>
+              <span class="sheet-kicker">${esc(editing ? t('common.edit') : t('modal.new'))}</span>
+              <h2 id="modal-title">${esc(editing ? t('modal.editTypeTitle') : t('modal.newTypeTitle'))}</h2>
             </div>
-            <button type="button" class="icon-btn" data-action="close-modal" aria-label="Закрити">${icon('close')}</button>
+            <button type="button" class="icon-btn" data-action="close-modal" aria-label="${esc(t('modal.close'))}">${icon('close')}</button>
           </div>
 
           <input type="hidden" name="typeId" value="${editing ? esc(editing.id) : ''}">
 
           <div class="field">
-            <label for="type-name">Назва роботи</label>
-            <input type="text" id="type-name" name="name" maxlength="60" autocomplete="off" placeholder="Наприклад, Труба 16 мм" value="${esc(nameValue)}" required>
+            <label for="type-name">${esc(t('field.workName'))}</label>
+            <input type="text" id="type-name" name="name" maxlength="60" autocomplete="off" placeholder="${esc(t('type.namePlaceholder'))}" value="${esc(nameValue)}" required>
             <p class="field-error" id="err-type-name" role="alert" hidden></p>
           </div>
 
           <div class="field">
-            <label for="type-unit">Одиниця</label>
-            <input type="text" id="type-unit" name="unit" maxlength="24" autocomplete="off" list="unit-list" placeholder="Наприклад, метр" value="${esc(unitValue)}" required>
+            <label for="type-unit">${esc(t('field.unit'))}</label>
+            <input type="text" id="type-unit" name="unit" maxlength="24" autocomplete="off" list="unit-list" placeholder="${esc(t('type.unitPlaceholder'))}" value="${esc(unitValue)}" required>
             <datalist id="unit-list">
-              ${UNIT_SUGGESTIONS.map((unit) => `<option value="${esc(unit)}"></option>`).join('')}
+              ${I18n.unitSuggestions().map((unit) => `<option value="${esc(unit)}"></option>`).join('')}
             </datalist>
-            <div class="chip-row" role="group" aria-label="Популярні одиниці">
-              ${UNIT_CHIPS.map((unit) => `<button type="button" class="chip${activeUnit === unit ? ' is-active' : ''}" data-action="pick-unit" data-unit="${esc(unit)}">${esc(unit)}</button>`).join('')}
+            <div class="chip-row" role="group" aria-label="${esc(t('unit.popular'))}">
+              ${I18n.unitChips().map((key) => `<button type="button" class="chip${activeUnit === key ? ' is-active' : ''}" data-action="pick-unit" data-unit="${esc(key)}">${esc(I18n.unitLabel(key))}</button>`).join('')}
             </div>
             <p class="field-error" id="err-type-unit" role="alert" hidden></p>
           </div>
 
           <div class="field">
-            <label for="type-price">Ціна за одну одиницю</label>
+            <label for="type-price">${esc(t('field.pricePerUnit'))}</label>
             <div class="input-affix">
               <input type="text" id="type-price" name="price" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00" value="${esc(priceValue)}" required>
               <span aria-hidden="true">zł</span>
             </div>
-            <p class="hint">Наприклад: 15 або 15,50</p>
+            <p class="hint">${esc(t('type.priceHint'))}</p>
             <p class="field-error" id="err-type-price" role="alert" hidden></p>
           </div>
 
-          ${editing ? `<p class="form-note">${icon('info')}<span>Старі записи збережуть свою ціну. Нова ціна діятиме тільки для нових записів.</span></p>` : ''}
+          ${editing ? `<p class="form-note">${icon('info')}<span>${esc(t('modal.editNote'))}</span></p>` : ''}
 
           <div class="sheet-actions">
-            <button type="button" class="btn btn-secondary" data-action="close-modal">Скасувати</button>
-            <button type="submit" class="btn btn-primary">Зберегти</button>
+            <button type="button" class="btn btn-secondary" data-action="close-modal">${esc(t('common.cancel'))}</button>
+            <button type="submit" class="btn btn-primary">${esc(t('common.save'))}</button>
           </div>
         </form>
       </div>`;
@@ -816,11 +793,11 @@
       <div class="modal-backdrop" data-action="close-modal"></div>
       <div class="sheet sheet-confirm" role="alertdialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
         <div class="confirm-icon" aria-hidden="true">${icon('trash')}</div>
-        <h2 id="modal-title">${title}</h2>
+        <h2 id="modal-title">${esc(title)}</h2>
         <p class="confirm-text" id="modal-desc">${text}</p>
         <div class="sheet-actions">
-          <button type="button" class="btn btn-secondary" data-action="close-modal">Скасувати</button>
-          <button type="button" class="btn btn-danger" data-action="${action}" data-id="${esc(id)}">${confirmLabel}</button>
+          <button type="button" class="btn btn-secondary" data-action="close-modal">${esc(t('common.cancel'))}</button>
+          <button type="button" class="btn btn-danger" data-action="${esc(action)}" data-id="${esc(id)}">${esc(confirmLabel)}</button>
         </div>
       </div>`;
   }
@@ -858,7 +835,7 @@
     toastRoot.innerHTML = `
       <div class="toast${toast.tone === 'error' ? ' is-error' : ''}">
         <span class="toast-msg">${esc(toast.message)}</span>
-        ${toast.action ? `<button type="button" class="toast-btn" data-action="toast-action">${esc(toast.label || 'Показати')}</button>` : ''}
+        ${toast.action ? `<button type="button" class="toast-btn" data-action="toast-action">${esc(toast.label || t('common.show'))}</button>` : ''}
       </div>`;
   }
 
@@ -893,7 +870,7 @@
   function persist() {
     const ok = writeDataRaw(state.workTypes, state.entries);
     if (!ok) {
-      showToast('Не вдалося зберегти дані. Перевірте пам’ять телефона.', { tone: 'error', duration: 7000 });
+      showToast(t('err.saveFailed'), { tone: 'error', duration: 7000 });
     }
     return ok;
   }
@@ -947,19 +924,19 @@
 
     let valid = true;
     if (!isValidDateStr(state.add.date)) {
-      showFieldError('add-date', 'Виберіть дату.');
+      showFieldError('add-date', t('err.chooseDate'));
       valid = false;
     }
 
     const type = state.workTypes.find((item) => item.id === state.add.typeId);
     if (!type) {
-      showFieldError('add-type', 'Виберіть вид роботи.');
+      showFieldError('add-type', t('err.chooseType'));
       valid = false;
     }
 
     const qtyMilli = parseQtyMilli(state.add.qty);
     if (!qtyMilli) {
-      showFieldError('add-qty', 'Вкажіть кількість більше нуля. Наприклад: 12,5.');
+      showFieldError('add-qty', t('err.qty'));
       valid = false;
     }
 
@@ -989,9 +966,13 @@
 
     if (saved) {
       const parts = parseDateParts(entry.date);
-      showToast(`Додано: ${type.name}, ${formatQty(qtyMilli)} ${type.unit}`, {
+      showToast(t('add.added', {
+        name: I18n.typeName(type),
+        qty: formatQty(qtyMilli),
+        unit: I18n.unitLabel(type.unit)
+      }), {
         action: 'show-month',
-        label: 'Показати',
+        label: t('common.show'),
         year: parts.y,
         month: parts.m
       });
@@ -1009,34 +990,43 @@
     if (!idInput || !nameInput || !unitInput || !priceInput) return;
 
     const editId = idInput.value || null;
-    const name = nameInput.value.trim().replace(/\s+/g, ' ');
-    const unit = unitInput.value.trim().replace(/\s+/g, ' ');
+    const rawName = nameInput.value.trim().replace(/\s+/g, ' ');
+    const name = editId ? I18n.canonicalTypeName(editId, rawName) : rawName;
+    const rawUnit = unitInput.value.trim().replace(/\s+/g, ' ');
+    const unit = I18n.canonicalUnit(rawUnit);
     const priceGr = parsePriceGr(priceInput.value);
 
     ['type-name', 'type-unit', 'type-price'].forEach(clearFieldError);
 
     let valid = true;
-    if (!name) {
-      showFieldError('type-name', 'Напишіть назву роботи.');
+    if (!rawName) {
+      showFieldError('type-name', t('err.nameRequired'));
       valid = false;
-    } else if (name.length > 60) {
-      showFieldError('type-name', 'Назва задовга. Скоротіть її до 60 символів.');
+    } else if (rawName.length > 60) {
+      showFieldError('type-name', t('err.nameLong'));
       valid = false;
-    } else if (state.workTypes.some((item) => item.id !== editId && item.name.toLocaleLowerCase('uk') === name.toLocaleLowerCase('uk'))) {
-      showFieldError('type-name', 'Такий вид робіт уже є. Змініть назву або відредагуйте наявний.');
-      valid = false;
+    } else {
+      const lowerRaw = rawName.toLocaleLowerCase(I18n.locale());
+      const duplicate = state.workTypes.some((item) => item.id !== editId && (
+        I18n.typeName(item).toLocaleLowerCase(I18n.locale()) === lowerRaw ||
+        item.name.toLocaleLowerCase(I18n.locale()) === lowerRaw
+      ));
+      if (duplicate) {
+        showFieldError('type-name', t('err.nameExists'));
+        valid = false;
+      }
     }
 
-    if (!unit) {
-      showFieldError('type-unit', 'Напишіть одиницю. Наприклад: метр, штука, точка.');
+    if (!rawUnit) {
+      showFieldError('type-unit', t('err.unitRequired'));
       valid = false;
-    } else if (unit.length > 24) {
-      showFieldError('type-unit', 'Назва одиниці задовга. Скоротіть її до 24 символів.');
+    } else if (rawUnit.length > 24) {
+      showFieldError('type-unit', t('err.unitLong'));
       valid = false;
     }
 
     if (!priceGr) {
-      showFieldError('type-price', 'Вкажіть ціну більше нуля. Наприклад: 15 або 15,50.');
+      showFieldError('type-price', t('err.price'));
       valid = false;
     }
 
@@ -1049,7 +1039,7 @@
       const existing = state.workTypes.find((item) => item.id === editId);
       if (!existing) {
         closeModal();
-        showToast('Цей вид робіт уже видалено.', { tone: 'error' });
+        showToast(t('toast.typeDeletedAlready'), { tone: 'error' });
         return;
       }
       existing.name = name;
@@ -1058,17 +1048,17 @@
       const saved = persist();
       closeModal();
       render();
-      if (saved) showToast('Вид робіт змінено');
+      if (saved) showToast(t('toast.typeUpdated'));
       return;
     }
 
-    const newType = { id: uid(), name, unit, priceGr, createdAt: Date.now() };
+    const newType = { id: uid(), name: rawName, unit, priceGr, createdAt: Date.now() };
     state.workTypes.push(newType);
     if (!state.add.typeId) state.add.typeId = newType.id;
     const saved = persist();
     closeModal();
     render();
-    if (saved) showToast('Вид робіт додано');
+    if (saved) showToast(t('toast.typeAdded'));
   }
 
   function deleteType(id) {
@@ -1082,7 +1072,7 @@
     const saved = persist();
     closeModal();
     render();
-    if (saved) showToast(`Вид робіт «${removed.name}» видалено`);
+    if (saved) showToast(t('toast.typeDeleted', { name: I18n.typeName(removed) }));
   }
 
   function deleteEntry(id) {
@@ -1095,7 +1085,7 @@
     const saved = persist();
     closeModal();
     render();
-    if (saved) showToast('Запис видалено');
+    if (saved) showToast(t('toast.entryDeleted'));
   }
 
   /* =========================================================
@@ -1201,7 +1191,7 @@
       case 'pick-unit': {
         const input = document.getElementById('type-unit');
         if (!input) break;
-        input.value = target.dataset.unit || '';
+        input.value = I18n.unitLabel(target.dataset.unit || '');
         clearFieldError('type-unit');
         modalRoot.querySelectorAll('.chip').forEach((chip) => {
           chip.classList.toggle('is-active', chip === target);
@@ -1250,7 +1240,7 @@
 
       case 'type-unit': {
         clearFieldError('type-unit');
-        const value = target.value.trim().toLowerCase();
+        const value = I18n.unitKey(target.value);
         modalRoot.querySelectorAll('.chip').forEach((chip) => {
           chip.classList.toggle('is-active', chip.dataset.unit === value);
         });
@@ -1295,6 +1285,13 @@
     if (event.key === 'Escape' && state.modal) closeModal();
   });
 
+  window.addEventListener('santehnik:langchange', () => {
+    // The toast text is already made in the old language: hide it and show the screen in the new one.
+    hideToast();
+    render();
+    if (state.modal) renderModal();
+  });
+
   /* =========================================================
      Start
      ========================================================= */
@@ -1303,7 +1300,7 @@
     if (!('serviceWorker' in navigator)) return;
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch((error) => {
-        console.warn('Офлайн-режим не запущено', error);
+        console.warn('Offline mode did not start', error);
       });
     });
   }
