@@ -8,7 +8,7 @@
 
   const STORAGE_KEY = 'santehnik.v1';
   const BACKUP_APP = 'santehnik-work-log';
-  const BACKUP_VERSION = 1;
+  const BACKUP_VERSION = 2;
   const RESTORE_FILE_ID = 'restore-file';
 
   const pad2 = (n) => String(n).padStart(2, '0');
@@ -37,6 +37,7 @@
 
   function typesLabel(n) { return t('count.types', { n: n }); }
   function entriesLabel(n) { return t('count.entries', { n: n }); }
+  function sitesLabel(n) { return t('count.sites', { n: n }); }
 
   function normalizeType(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -49,6 +50,17 @@
       name: name,
       unit: unit,
       priceGr: priceGr,
+      createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : 0
+    };
+  }
+
+  function normalizeSite(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = String(raw.name == null ? '' : raw.name).trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!name) return null;
+    return {
+      id: raw.id != null ? String(raw.id).slice(0, 100) : uid(),
+      name: name,
       createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : 0
     };
   }
@@ -71,6 +83,8 @@
       priceGr: priceGr,
       name: name,
       unit: unit,
+      siteId: raw.siteId != null ? String(raw.siteId).slice(0, 100) : '',
+      siteName: String(raw.siteName == null ? '' : raw.siteName).trim().replace(/\s+/g, ' ').slice(0, 80),
       createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : 0
     };
   }
@@ -84,12 +98,13 @@
         if (parsed && Array.isArray(parsed.workTypes) && Array.isArray(parsed.entries)) {
           return {
             workTypes: parsed.workTypes.map(normalizeType).filter(Boolean),
-            entries: parsed.entries.map(normalizeEntry).filter(Boolean)
+            entries: parsed.entries.map(normalizeEntry).filter(Boolean),
+            sites: Array.isArray(parsed.sites) ? parsed.sites.map(normalizeSite).filter(Boolean) : []
           };
         }
       } catch (error) { /* fall through to empty data */ }
     }
-    return { workTypes: [], entries: [] };
+    return { workTypes: [], entries: [], sites: [] };
   }
 
   function backupFileName() {
@@ -108,12 +123,19 @@
         priceGr: type.priceGr,
         createdAt: type.createdAt || 0
       })),
+      sites: data.sites.map((site) => ({
+        id: site.id,
+        name: site.name,
+        createdAt: site.createdAt || 0
+      })),
       entries: data.entries.map((entry) => ({
         id: entry.id,
         typeId: entry.typeId,
         date: entry.date,
         name: entry.name,
         unit: entry.unit,
+        siteId: entry.siteId || '',
+        siteName: entry.siteName || '',
         qtyMilli: entry.qtyMilli,
         priceGr: entry.priceGr,
         createdAt: entry.createdAt || 0
@@ -186,6 +208,17 @@
       workTypes.push(type);
     }
 
+    const sites = [];
+    const seenSites = new Set();
+    const rawSites = Array.isArray(parsed.sites) ? parsed.sites : [];
+    for (const raw of rawSites) {
+      const site = normalizeSite(raw);
+      if (!site) continue;
+      if (seenSites.has(site.id)) site.id = uid();
+      seenSites.add(site.id);
+      sites.push(site);
+    }
+
     const entries = [];
     const seenEntries = new Set();
     for (const raw of parsed.entries) {
@@ -204,12 +237,12 @@
     }
 
     const exportedAt = typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '';
-    return { ok: true, workTypes: workTypes, entries: entries, exportedAt: exportedAt };
+    return { ok: true, workTypes: workTypes, entries: entries, sites: sites, exportedAt: exportedAt };
   }
 
-  function writeData(workTypes, entries) {
+  function writeData(workTypes, entries, sites) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, workTypes: workTypes, entries: entries }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, workTypes: workTypes, entries: entries, sites: sites }));
       return true;
     } catch (error) {
       return false;
@@ -265,8 +298,9 @@
           '</div>' +
           '<button type="button" class="icon-btn" data-backup-action="close" aria-label="' + esc(t('modal.close')) + '">✕</button>' +
         '</div>' +
-        '<div class="data-stats">' +
+        '<div class="data-stats data-stats-3">' +
           '<div class="data-stat"><strong>' + data.workTypes.length + '</strong><span>' + esc(t('data.typesStat')) + '</span></div>' +
+          '<div class="data-stat"><strong>' + data.sites.length + '</strong><span>' + esc(t('data.sitesStat')) + '</span></div>' +
           '<div class="data-stat"><strong>' + data.entries.length + '</strong><span>' + esc(t('data.entriesStat')) + '</span></div>' +
         '</div>' +
         '<div class="data-actions">' +
@@ -294,15 +328,17 @@
           '</div>' +
           '<button type="button" class="icon-btn" data-backup-action="close" aria-label="' + esc(t('modal.close')) + '">✕</button>' +
         '</div>' +
-        '<div class="data-stats">' +
+        '<div class="data-stats data-stats-3">' +
           '<div class="data-stat"><strong>' + parsed.workTypes.length + '</strong><span>' + esc(t('data.typesStat')) + '</span></div>' +
+          '<div class="data-stat"><strong>' + parsed.sites.length + '</strong><span>' + esc(t('data.sitesStat')) + '</span></div>' +
           '<div class="data-stat"><strong>' + parsed.entries.length + '</strong><span>' + esc(t('data.entriesStat')) + '</span></div>' +
         '</div>' +
         '<p class="data-backup-date">' + esc(t('data.backupDate', { date: I18n.formatBackupDate(parsed.exportedAt) })) + '</p>' +
         '<p class="confirm-text" id="backup-desc">' + esc(t('data.restoreDesc', {
           fileName: fileName || t('data.noName'),
           types: typesLabel(data.workTypes.length),
-          entries: entriesLabel(data.entries.length)
+          entries: entriesLabel(data.entries.length),
+          sites: sitesLabel(data.sites.length)
         })) + '</p>' +
         '<div class="sheet-actions">' +
           '<button type="button" class="btn btn-secondary" data-backup-action="close">' + esc(t('common.cancel')) + '</button>' +
@@ -351,7 +387,7 @@
   function confirmRestore() {
     const parsed = pendingRestore || (activeSheet && activeSheet.type === 'restore' ? activeSheet.parsed : null);
     if (!parsed) return;
-    const saved = writeData(parsed.workTypes.map((t) => ({ ...t })), parsed.entries.map((e) => ({ ...e })));
+    const saved = writeData(parsed.workTypes.map((t) => ({ ...t })), parsed.entries.map((e) => ({ ...e })), parsed.sites.map((s) => ({ ...s })));
     pendingRestore = null;
     closeSheet();
     if (!saved) {
