@@ -91,7 +91,10 @@
     edit: '<path d="M4 20h4.2L19 9.2a2.2 2.2 0 0 0-3.1-3.1L5 16.9 4 20Z"/><path d="m14.5 7.5 3 3"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.6h.01"/>',
-    clipboard: '<rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.6V3.5h6v1.1"/><path d="M9 10h6M9 14h6M9 18h3"/>'
+    clipboard: '<rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.6V3.5h6v1.1"/><path d="M9 10h6M9 14h6M9 18h3"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.9-6.2 7.5-6.2s6.7 2.2 7.5 6.2"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/>',
+    backup: '<path d="M12 3v12"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'
   };
 
   function icon(name, extraClass = '') {
@@ -209,9 +212,9 @@
     };
   }
 
-  function writeDataRaw(workTypes, entries, sites) {
+  function writeDataRaw(workTypes, entries, sites, worklog) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, workTypes, entries, sites }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 3, workTypes, entries, sites, worklog: I18n.normalizeWorklog(worklog) }));
       return true;
     } catch (error) {
       console.warn('Could not save the data', error);
@@ -234,7 +237,8 @@
           return {
             workTypes: parsed.workTypes.map(normalizeType).filter(Boolean),
             entries: parsed.entries.map(normalizeEntry).filter(Boolean),
-            sites: Array.isArray(parsed.sites) ? parsed.sites.map(normalizeSite).filter(Boolean) : []
+            sites: Array.isArray(parsed.sites) ? parsed.sites.map(normalizeSite).filter(Boolean) : [],
+            worklog: I18n.normalizeWorklog(parsed.worklog)
           };
         }
       } catch (error) {
@@ -243,8 +247,8 @@
     }
 
     const seeded = seedWorkTypes();
-    if (raw === null) writeDataRaw(seeded, [], []);
-    return { workTypes: seeded, entries: [], sites: [] };
+    if (raw === null) writeDataRaw(seeded, [], [], I18n.normalizeWorklog(null));
+    return { workTypes: seeded, entries: [], sites: [], worklog: I18n.normalizeWorklog(null) };
   }
 
   /* =========================================================
@@ -258,7 +262,11 @@
     workTypes: initialData.workTypes,
     entries: initialData.entries,
     sites: initialData.sites,
-    tab: 'home',                 // home | add | types | sites
+    worklog: initialData.worklog,
+    worklogDraft: initialData.worklog.custom || '',
+    worklogError: '',
+    customOpen: initialData.worklog.preset === 'custom',
+    tab: 'home',                 // home | add | sites | types | settings
     mode: 'month',               // month | year
     homeYear: initialNow.getFullYear(),
     homeMonth: initialNow.getMonth() + 1, // 1..12
@@ -448,6 +456,17 @@
   const modalRoot = document.getElementById('modal-root');
   const toastRoot = document.getElementById('toast-root');
 
+  // Shared helpers and state for the screens in screens.js.
+  function screenCtx() {
+    return {
+      state, t, esc, icon, I18n,
+      findSiteGroup, currentPeriodEntries, getSiteGroups, totalCostGr,
+      periodTitle, renderPeriodToolbar, formatMoney, sitesCountLabel,
+      entriesCountLabel, typesCountLabel, buildGroups, entrySiteFilterKey,
+      renderSummaryRow, renderEntriesByDate, formatPriceInput, siteById
+    };
+  }
+
   function ensureAddType() {
     if (state.add.typeId && !state.workTypes.some((type) => type.id === state.add.typeId)) {
       state.add.typeId = '';
@@ -486,11 +505,24 @@
     } else if (state.tab === 'add') {
       mainEl.innerHTML = renderAdd();
     } else if (state.tab === 'sites') {
-      mainEl.innerHTML = renderSites();
+      mainEl.innerHTML = window.SantehnikScreens.renderSites(screenCtx());
+    } else if (state.tab === 'settings') {
+      mainEl.innerHTML = window.SantehnikScreens.renderSettings(screenCtx());
     } else {
       mainEl.innerHTML = renderTypes();
     }
     renderNav();
+    updateSettingsButton();
+  }
+
+  function updateSettingsButton() {
+    const btn = document.getElementById('settings-open-btn');
+    if (!btn) return;
+    const active = state.tab === 'settings';
+    btn.classList.toggle('is-active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+    btn.setAttribute('aria-label', t('settings.buttonAria'));
   }
 
   function renderNav() {
@@ -837,174 +869,7 @@
     total.textContent = formatMoney(preview.costGr);
   }
 
-  /* =========================================================
-     Sites screen
-     ========================================================= */
 
-  function renderSites() {
-    if (state.siteView === 'detail' && state.siteDetailKey) {
-      const group = findSiteGroup(state.siteDetailKey, state.entries);
-      if (group) return renderSiteDetail(group);
-    }
-    return renderSitesList();
-  }
-
-  function renderSitesList() {
-    const head = `
-      <section class="page-head">
-        <h2>${esc(t('sites.title'))}</h2>
-        <p>${esc(t('sites.desc'))}</p>
-      </section>`;
-    const rawPeriodEntries = currentPeriodEntries();
-    const groups = getSiteGroups(rawPeriodEntries);
-    const savedGroups = groups.filter((group) => group.saved);
-    const otherGroups = groups.filter((group) => !group.saved);
-    const totalGr = totalCostGr(rawPeriodEntries);
-    const isMonth = state.mode === 'month';
-    const title = periodTitle();
-    const toolbar = renderPeriodToolbar();
-
-    const summary = `
-      <article class="summary-card sites-summary-card" aria-labelledby="sites-period-title">
-        <div class="summary-orbit" aria-hidden="true"></div>
-        <div class="period-nav">
-          <button type="button" class="period-arrow" data-action="prev-period" aria-label="${esc(isMonth ? t('home.prevMonth') : t('home.prevYear'))}">${icon('chevronLeft')}</button>
-          <div class="period-heading">
-            <span class="period-kicker">${esc(isMonth ? t('home.month') : t('home.year'))}</span>
-            <h2 id="sites-period-title">${esc(title)}</h2>
-          </div>
-          <button type="button" class="period-arrow" data-action="next-period" aria-label="${esc(isMonth ? t('home.nextMonth') : t('home.nextYear'))}">${icon('chevronRight')}</button>
-        </div>
-        <p class="summary-label">${esc(t('sites.summaryLabel'))}</p>
-        <p class="summary-total">${formatMoney(totalGr)}</p>
-        <div class="summary-stats">
-          <div class="stat-box"><span>${esc(t('sites.mySites'))}</span><strong>${state.sites.length}</strong></div>
-          <div class="stat-box"><span>${esc(t('home.jobs'))}</span><strong>${rawPeriodEntries.length}</strong></div>
-        </div>
-      </article>`;
-
-    const hasList = savedGroups.length || otherGroups.length;
-    const emptySites = !savedGroups.length ? `
-      <div class="empty-card">
-        <div class="empty-icon">${icon('pin')}</div>
-        <h3>${esc(t('sites.emptyTitle'))}</h3>
-        <p>${esc(t('sites.emptyText'))}</p>
-      </div>` : '';
-
-    const listHtml = hasList ? `
-      <section aria-labelledby="sites-list-title">
-        <div class="section-head">
-          <h2 id="sites-list-title">${esc(t('sites.listTitle'))}</h2>
-          <span class="count-pill">${esc(sitesCountLabel(state.sites.length))}</span>
-        </div>
-        <div class="site-list">${savedGroups.concat(otherGroups).map(renderSiteCard).join('')}</div>
-        <p class="form-note sites-note">${icon('info')}<span>${esc(t('sites.note'))}</span></p>
-      </section>` : '';
-
-    return `
-      ${head}
-      <button type="button" class="btn btn-primary btn-block sites-add-btn" data-action="open-site-form">${icon('plus')} ${esc(t('sites.add'))}</button>
-      ${toolbar}
-      ${summary}
-      ${emptySites}
-      ${listHtml}`;
-  }
-
-  function renderSiteCard(group) {
-    const hasEntries = group.entries.length > 0;
-    const meta = hasEntries
-      ? `${entriesCountLabel(group.entries.length)} · ${typesCountLabel(group.workGroups.length)}`
-      : t('sites.noEntriesPeriod');
-    const tag = group.deleted ? `<span class="site-deleted-tag">${esc(t('sites.deletedTag'))}</span>` : '';
-    const classes = ['site-card'];
-    if (!hasEntries) classes.push('is-empty');
-    if (!group.saved) classes.push('is-other');
-    const aria = `${group.name}: ${meta}, ${formatMoney(group.totalGr)}`;
-    return `
-      <button type="button" class="${classes.join(' ')}" data-action="open-site" data-key="${esc(group.key)}" aria-label="${esc(aria)}">
-        <span class="site-card-icon" aria-hidden="true">${icon('pin')}</span>
-        <span class="site-card-main">
-          <span class="site-card-name">${esc(group.name)}${tag}</span>
-          <span class="site-card-meta">${esc(meta)}</span>
-        </span>
-        <span class="site-card-side">
-          <strong>${formatMoney(group.totalGr)}</strong>
-          ${icon('chevronRight', 'month-chevron')}
-        </span>
-      </button>`;
-  }
-
-  function renderSiteDetail(group) {
-    const isMonth = state.mode === 'month';
-    const entries = currentPeriodEntries().filter((entry) => entrySiteFilterKey(entry) === group.key);
-    const groups = buildGroups(entries);
-    const totalGr = totalCostGr(entries);
-    const title = periodTitle();
-    const toolbar = renderPeriodToolbar();
-    const siteId = group.site ? group.site.id : '';
-    const tag = group.deleted ? `<span class="site-deleted-tag">${esc(t('sites.deletedTag'))}</span>` : '';
-    const actions = group.saved ? `
-      <div class="site-detail-actions">
-        <button type="button" class="btn btn-primary btn-small" data-action="add-work-for-site" data-id="${esc(siteId)}">${icon('plus')} ${esc(t('sites.addWorkHere'))}</button>
-        <button type="button" class="btn btn-ghost btn-small" data-action="open-site-form" data-id="${esc(siteId)}" aria-label="${esc(t('sites.editAria', { name: group.name }))}">${icon('edit')} ${esc(t('common.edit'))}</button>
-        <button type="button" class="icon-btn danger-ghost" data-action="ask-delete-site" data-id="${esc(siteId)}" aria-label="${esc(t('sites.deleteAria', { name: group.name }))}">${icon('trash')}</button>
-      </div>` : '';
-
-    const summary = `
-      <article class="summary-card sites-summary-card" aria-labelledby="site-period-title">
-        <div class="summary-orbit" aria-hidden="true"></div>
-        <div class="period-nav">
-          <button type="button" class="period-arrow" data-action="prev-period" aria-label="${esc(isMonth ? t('home.prevMonth') : t('home.prevYear'))}">${icon('chevronLeft')}</button>
-          <div class="period-heading">
-            <span class="period-kicker">${esc(isMonth ? t('home.month') : t('home.year'))}</span>
-            <h2 id="site-period-title">${esc(title)}</h2>
-          </div>
-          <button type="button" class="period-arrow" data-action="next-period" aria-label="${esc(isMonth ? t('home.nextMonth') : t('home.nextYear'))}">${icon('chevronRight')}</button>
-        </div>
-        <p class="summary-label">${esc(t('sites.summaryLabel'))}</p>
-        <p class="summary-total">${formatMoney(totalGr)}</p>
-        <div class="summary-stats">
-          <div class="stat-box"><span>${esc(t('home.jobs'))}</span><strong>${entries.length}</strong></div>
-          <div class="stat-box"><span>${esc(t('home.workTypes'))}</span><strong>${groups.length}</strong></div>
-        </div>
-        <div class="breakdown">
-          <div class="breakdown-head"><span>${esc(t('home.done'))}</span><span>${esc(t('home.amount'))}</span></div>
-          ${groups.length
-            ? groups.map(renderSummaryRow).join('')
-            : `<p class="breakdown-empty">${esc(t('sites.emptyPeriodTitle'))}</p>`}
-        </div>
-      </article>`;
-
-    const entriesSection = entries.length
-      ? `<section aria-labelledby="site-entries-title">
-           <div class="section-head">
-             <h2 id="site-entries-title">${esc(t('sites.entriesTitle'))}</h2>
-             <span class="count-pill">${esc(entriesCountLabel(entries.length))}</span>
-           </div>
-           ${renderEntriesByDate(entries, { hideSite: true })}
-         </section>`
-      : `<div class="empty-card">
-           <div class="empty-icon">${icon('pin')}</div>
-           <h3>${esc(t('sites.emptyPeriodTitle'))}</h3>
-           <p>${esc(t('sites.emptyPeriodText'))}</p>
-           ${group.saved ? `<button type="button" class="btn btn-primary" data-action="add-work-for-site" data-id="${esc(siteId)}">${icon('plus')} ${esc(t('sites.addWorkHere'))}</button>` : ''}
-         </div>`;
-
-    return `
-      <button type="button" class="back-link" data-action="sites-back">${icon('chevronLeft')} ${esc(t('sites.back'))}</button>
-      <section class="site-detail-head">
-        <div class="site-detail-icon" aria-hidden="true">${icon('pin')}</div>
-        <div class="site-detail-main">
-          <span class="sheet-kicker">${esc(t('field.site'))}</span>
-          <h2>${esc(group.name)}</h2>
-          ${tag ? `<p class="site-detail-sub">${tag}</p>` : ''}
-        </div>
-      </section>
-      ${actions}
-      ${toolbar}
-      ${summary}
-      ${entriesSection}`;
-  }
 
   /* =========================================================
      Work types screen
@@ -1072,9 +937,9 @@
         renderModal();
         return;
       }
-      modalRoot.innerHTML = renderSiteFormModal(modal.id);
+      modalRoot.innerHTML = window.SantehnikScreens.renderSiteFormModal(screenCtx(), modal.id);
     } else if (modal.kind === 'type-form') {
-      modalRoot.innerHTML = renderTypeFormModal(modal.id);
+      modalRoot.innerHTML = window.SantehnikScreens.renderTypeFormModal(screenCtx(), modal.id);
     } else if (modal.kind === 'delete-site') {
       const site = siteById(modal.id);
       if (!site) {
@@ -1086,7 +951,7 @@
       const text = usedCount
         ? t('modal.deleteSiteUsed', { name: site.name, count: entriesCountLabel(usedCount) })
         : t('modal.deleteSiteText', { name: site.name });
-      modalRoot.innerHTML = renderConfirmModal({
+      modalRoot.innerHTML = window.SantehnikScreens.renderConfirmModal(screenCtx(), {
         title: t('modal.deleteSiteTitle'),
         text: esc(text),
         confirmLabel: t('modal.delete'),
@@ -1101,7 +966,7 @@
         return;
       }
       const name = I18n.typeName(type);
-      modalRoot.innerHTML = renderConfirmModal({
+      modalRoot.innerHTML = window.SantehnikScreens.renderConfirmModal(screenCtx(), {
         title: t('modal.deleteTypeTitle'),
         text: esc(t('modal.deleteTypeText', { name })),
         confirmLabel: t('modal.delete'),
@@ -1118,7 +983,7 @@
       const name = entryDisplayName(entry);
       const unit = I18n.unitQtyLabel(entry.unit, entry.qtyMilli);
       const costGr = costGrFor(entry.qtyMilli, entry.priceGr);
-      modalRoot.innerHTML = renderConfirmModal({
+      modalRoot.innerHTML = window.SantehnikScreens.renderConfirmModal(screenCtx(), {
         title: t('modal.deleteEntryTitle'),
         text: `<strong>${esc(name)}</strong><br>${formatQty(entry.qtyMilli)} ${esc(unit)} · ${esc(formatDateLong(entry.date))}<br>${esc(t('modal.deleteEntryLine', { money: formatMoney(costGr) }))}`,
         confirmLabel: t('modal.delete'),
@@ -1128,113 +993,6 @@
     }
   }
 
-  function renderTypeFormModal(editId) {
-    const editing = editId ? state.workTypes.find((item) => item.id === editId) : null;
-    const nameValue = editing ? I18n.typeName(editing) : '';
-    const unitValue = editing ? I18n.unitLabel(editing.unit) : '';
-    const priceValue = editing ? formatPriceInput(editing.priceGr) : '';
-    const activeUnit = I18n.unitKey(unitValue);
-
-    return `
-      <div class="modal-backdrop" data-action="close-modal"></div>
-      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-        <form id="type-form" novalidate>
-          <div class="sheet-handle" aria-hidden="true"></div>
-          <div class="sheet-head">
-            <div>
-              <span class="sheet-kicker">${esc(editing ? t('common.edit') : t('modal.new'))}</span>
-              <h2 id="modal-title">${esc(editing ? t('modal.editTypeTitle') : t('modal.newTypeTitle'))}</h2>
-            </div>
-            <button type="button" class="icon-btn" data-action="close-modal" aria-label="${esc(t('modal.close'))}">${icon('close')}</button>
-          </div>
-
-          <input type="hidden" name="typeId" value="${editing ? esc(editing.id) : ''}">
-
-          <div class="field">
-            <label for="type-name">${esc(t('field.workName'))}</label>
-            <input type="text" id="type-name" name="name" maxlength="60" autocomplete="off" placeholder="${esc(t('type.namePlaceholder'))}" value="${esc(nameValue)}" required>
-            <p class="field-error" id="err-type-name" role="alert" hidden></p>
-          </div>
-
-          <div class="field">
-            <label for="type-unit">${esc(t('field.unit'))}</label>
-            <input type="text" id="type-unit" name="unit" maxlength="24" autocomplete="off" list="unit-list" placeholder="${esc(t('type.unitPlaceholder'))}" value="${esc(unitValue)}" required>
-            <datalist id="unit-list">
-              ${I18n.unitSuggestions().map((unit) => `<option value="${esc(unit)}"></option>`).join('')}
-            </datalist>
-            <div class="chip-row" role="group" aria-label="${esc(t('unit.popular'))}">
-              ${I18n.unitChips().map((key) => `<button type="button" class="chip${activeUnit === key ? ' is-active' : ''}" data-action="pick-unit" data-unit="${esc(key)}">${esc(I18n.unitLabel(key))}</button>`).join('')}
-            </div>
-            <p class="field-error" id="err-type-unit" role="alert" hidden></p>
-          </div>
-
-          <div class="field">
-            <label for="type-price">${esc(t('field.pricePerUnit'))}</label>
-            <div class="input-affix">
-              <input type="text" id="type-price" name="price" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00" value="${esc(priceValue)}" required>
-              <span aria-hidden="true">zł</span>
-            </div>
-            <p class="hint">${esc(t('type.priceHint'))}</p>
-            <p class="field-error" id="err-type-price" role="alert" hidden></p>
-          </div>
-
-          ${editing ? `<p class="form-note">${icon('info')}<span>${esc(t('modal.editNote'))}</span></p>` : ''}
-
-          <div class="sheet-actions">
-            <button type="button" class="btn btn-secondary" data-action="close-modal">${esc(t('common.cancel'))}</button>
-            <button type="submit" class="btn btn-primary">${esc(t('common.save'))}</button>
-          </div>
-        </form>
-      </div>`;
-  }
-
-  function renderSiteFormModal(editId) {
-    const editing = editId ? siteById(editId) : null;
-    const nameValue = editing ? editing.name : '';
-    return `
-      <div class="modal-backdrop" data-action="close-modal"></div>
-      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-        <form id="site-form" novalidate>
-          <div class="sheet-handle" aria-hidden="true"></div>
-          <div class="sheet-head">
-            <div>
-              <span class="sheet-kicker">${esc(editing ? t('common.edit') : t('modal.new'))}</span>
-              <h2 id="modal-title">${esc(editing ? t('modal.editSiteTitle') : t('modal.newSiteTitle'))}</h2>
-            </div>
-            <button type="button" class="icon-btn" data-action="close-modal" aria-label="${esc(t('modal.close'))}">${icon('close')}</button>
-          </div>
-
-          <input type="hidden" name="siteId" value="${editing ? esc(editing.id) : ''}">
-
-          <div class="field">
-            <label for="site-name">${esc(t('field.siteName'))}</label>
-            <input type="text" id="site-name" name="name" maxlength="80" autocomplete="off" placeholder="${esc(t('site.namePlaceholder'))}" value="${esc(nameValue)}" required>
-            <p class="field-error" id="err-site-name" role="alert" hidden></p>
-          </div>
-
-          ${editing ? `<p class="form-note">${icon('info')}<span>${esc(t('modal.editSiteNote'))}</span></p>` : ''}
-
-          <div class="sheet-actions">
-            <button type="button" class="btn btn-secondary" data-action="close-modal">${esc(t('common.cancel'))}</button>
-            <button type="submit" class="btn btn-primary">${esc(t('common.save'))}</button>
-          </div>
-        </form>
-      </div>`;
-  }
-
-  function renderConfirmModal({ title, text, confirmLabel, action, id }) {
-    return `
-      <div class="modal-backdrop" data-action="close-modal"></div>
-      <div class="sheet sheet-confirm" role="alertdialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
-        <div class="confirm-icon" aria-hidden="true">${icon('trash')}</div>
-        <h2 id="modal-title">${esc(title)}</h2>
-        <p class="confirm-text" id="modal-desc">${text}</p>
-        <div class="sheet-actions">
-          <button type="button" class="btn btn-secondary" data-action="close-modal">${esc(t('common.cancel'))}</button>
-          <button type="button" class="btn btn-danger" data-action="${esc(action)}" data-id="${esc(id)}">${esc(confirmLabel)}</button>
-        </div>
-      </div>`;
-  }
 
   function openModal(modal) {
     lastFocused = document.activeElement;
@@ -1302,7 +1060,7 @@
      ========================================================= */
 
   function persist() {
-    const ok = writeDataRaw(state.workTypes, state.entries, state.sites);
+    const ok = writeDataRaw(state.workTypes, state.entries, state.sites, state.worklog);
     if (!ok) {
       showToast(t('err.saveFailed'), { tone: 'error', duration: 7000 });
     }
@@ -1607,11 +1365,55 @@
   }
 
   /* =========================================================
+     Work-log name
+     ========================================================= */
+
+  function applyWorklog(next, toastKey) {
+    state.worklog = I18n.normalizeWorklog(next);
+    state.worklogError = '';
+    if (state.worklog.preset === 'custom') {
+      state.customOpen = true;
+      state.worklogDraft = state.worklog.custom;
+    } else {
+      state.customOpen = false;
+    }
+    const saved = persist();
+    I18n.setWorklog(state.worklog);
+    render();
+    if (saved && toastKey) showToast(t(toastKey));
+  }
+
+  function handleWorklogSubmit() {
+    const input = document.getElementById('worklog-custom');
+    if (!input) return;
+    const raw = input.value.trim();
+    state.worklogDraft = input.value;
+    state.worklogError = '';
+    clearFieldError('worklog-custom');
+
+    if (!raw) {
+      state.worklogError = t('err.worklogEmpty');
+      showFieldError('worklog-custom', state.worklogError);
+      input.focus();
+      return;
+    }
+    if (raw.length > I18n.worklogMax) {
+      state.worklogError = t('err.worklogLong');
+      showFieldError('worklog-custom', state.worklogError);
+      input.focus();
+      return;
+    }
+
+    state.worklogDraft = raw;
+    applyWorklog({ preset: 'custom', custom: raw }, 'settings.nameToast');
+  }
+
+  /* =========================================================
      Navigation helpers
      ========================================================= */
 
   function setTab(tab) {
-    if (!['home', 'add', 'sites', 'types'].includes(tab)) return;
+    if (!['home', 'add', 'sites', 'types', 'settings'].includes(tab)) return;
     if (tab === 'sites') {
       state.siteView = 'list';
       state.siteDetailKey = null;
@@ -1654,6 +1456,43 @@
     switch (action) {
       case 'go-tab':
         setTab(target.dataset.tab);
+        break;
+
+      case 'open-settings':
+        setTab('settings');
+        break;
+
+      case 'pick-worklog': {
+        const preset = target.dataset.preset || '';
+        if (I18n.worklogPresets().includes(preset)) {
+          applyWorklog({ preset, custom: state.worklog.custom }, 'settings.nameToast');
+        }
+        break;
+      }
+
+      case 'pick-worklog-custom': {
+        state.customOpen = true;
+        state.worklogError = '';
+        if (state.worklog.preset === 'custom') state.worklogDraft = state.worklog.custom;
+        render();
+        const input = document.getElementById('worklog-custom');
+        if (input) {
+          input.focus({ preventScroll: true });
+          input.scrollIntoView({ block: 'nearest' });
+        }
+        break;
+      }
+
+      case 'pick-lang': {
+        const lang = target.dataset.lang || '';
+        if (I18n.setLang(lang)) showToast(t('settings.langToast'));
+        break;
+      }
+
+      case 'open-data':
+        if (window.SantehnikBackup && typeof window.SantehnikBackup.openDataSheet === 'function') {
+          window.SantehnikBackup.openDataSheet();
+        }
         break;
 
       case 'set-mode':
@@ -1818,6 +1657,13 @@
         clearFieldError('site-name');
         break;
 
+      case 'worklog-custom':
+        state.worklogDraft = target.value;
+        state.worklogError = '';
+        clearFieldError('worklog-custom');
+        target.setAttribute('aria-describedby', 'worklog-custom-hint');
+        break;
+
       default:
         break;
     }
@@ -1858,6 +1704,9 @@
     } else if (formId === 'site-form') {
       event.preventDefault();
       handleSiteSubmit();
+    } else if (formId === 'worklog-form') {
+      event.preventDefault();
+      handleWorklogSubmit();
     }
   });
 
@@ -1868,6 +1717,7 @@
   window.addEventListener('santehnik:langchange', () => {
     // The toast text is already made in the old language: hide it and show the screen in the new one.
     hideToast();
+    state.worklogError = '';
     render();
     if (state.modal) renderModal();
   });
@@ -1885,6 +1735,7 @@
     });
   }
 
+  I18n.setWorklog(state.worklog);
   render();
   renderModal();
   renderToast();
