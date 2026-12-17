@@ -7,7 +7,11 @@
   const SUPPORTED = ['uk', 'en', 'pl'];
   const DEFAULT_LANG = 'uk';
   const LANG_NAMES = { uk: 'Українська', en: 'English', pl: 'Polski' };
-  const LANG_SHORT = { uk: 'УКР', en: 'EN', pl: 'PL' };
+
+  // Built-in work-log names (professions). The id is kept in the saved data; the text is translated.
+  const WORKLOG_PRESETS = ['plumber', 'electrician', 'nail_female', 'nail_male', 'tiler', 'painter', 'carpenter', 'builder'];
+  const DEFAULT_WORKLOG_PRESET = 'plumber';
+  const WORKLOG_CUSTOM_MAX = 40;
 
   const MONTHS = {
     uk: ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'],
@@ -49,8 +53,8 @@
 
   const DICTS = {
     uk: {
-      'app.title': 'Сантехнік — щоденник робіт',
-      'app.description': 'Щоденник робіт і заробітку сантехніка. Працює без інтернету.',
+      'app.title': '{name} — щоденник робіт',
+      'app.description': '{name} — щоденник робіт і заробітку. Працює без інтернету.',
       'brand.kicker': 'Щоденник робіт',
       'brand.name': 'Сантехнік',
       'nav.label': 'Розділи',
@@ -205,6 +209,36 @@
       'toast.siteDeleted': 'Будову «{name}» видалено',
       'toast.siteDeletedAlready': 'Цю будову вже видалено.',
 
+      'worklog.plumber': 'Сантехнік',
+      'worklog.electrician': 'Електрик',
+      'worklog.nail_female': 'Майстриня манікюру',
+      'worklog.nail_male': 'Майстер манікюру',
+      'worklog.tiler': 'Плиточник',
+      'worklog.painter': 'Маляр',
+      'worklog.carpenter': 'Столяр',
+      'worklog.builder': 'Будівельник',
+
+      'settings.title': 'Налаштування',
+      'settings.desc': 'Назва щоденника, мова й дані.',
+      'settings.buttonAria': 'Налаштування',
+      'settings.nameTitle': 'Назва щоденника робіт',
+      'settings.nameDesc': 'Ця назва показується вгорі екрана, у вкладці браузера та на головній.',
+      'settings.professionLabel': 'Професія',
+      'settings.customLabel': 'Своя назва',
+      'settings.customHint': 'Напишіть будь-яку назву. Вона показується так, як ви написали.',
+      'settings.customPlaceholder': 'Наприклад: Сантехнік Олександр',
+      'settings.customApply': 'Застосувати',
+      'settings.homeIconNote': 'Назва значка на екрані «Додому» не змінюється сама. Щоб оновити її на iPhone, приберіть значок і додайте застосунок знову.',
+      'settings.langDesc': 'Мова кнопок, підписів і типових назв.',
+      'settings.dataDesc': 'Резервна копія й перенесення на інший телефон.',
+      'settings.dataRow': 'Зберегти або перенести дані',
+      'settings.dataRowDesc': 'Один файл з усіма даними.',
+      'settings.nameToast': 'Назву щоденника змінено',
+      'settings.langToast': 'Мову змінено',
+
+      'err.worklogEmpty': 'Напишіть назву щоденника.',
+      'err.worklogLong': 'Назва може мати до 40 знаків.',
+
       'lang.buttonAria': 'Змінити мову. Зараз: {language}',
       'lang.kicker': 'Мова',
       'lang.title': 'Виберіть мову',
@@ -217,11 +251,11 @@
       'data.sitesStat': 'Будови',
       'data.save': 'Зберегти дані',
       'data.transfer': 'Перенести дані',
-      'data.note': '«Зберегти дані» створить один файл із усіма видами робіт, будовами й записами. «Перенести дані» прочитає такий файл. Файл не йде в інтернет.',
+      'data.note': '«Зберегти дані» створить один файл із назвою щоденника, мовою, видами робіт, будовами й записами. «Перенести дані» прочитає такий файл. Файл не йде в інтернет.',
       'data.fileReady': 'Файл «{fileName}» готовий',
       'data.fileDownloaded': 'Файл «{fileName}» завантажено',
       'data.errNotBackupFile': 'Це не файл резервної копії. Виберіть файл santehnik-…json.',
-      'data.errNotAppBackup': 'Це не файл резервної копії застосунку «Сантехнік».',
+      'data.errNotAppBackup': 'Це не файл резервної копії застосунку «{name}».',
       'data.errNewerVersion': 'Цей файл створено новішою версією застосунку. Оновіть застосунок.',
       'data.errNoTypes': 'У файлі немає правильних видів робіт.',
       'data.errNoEntries': 'У файлі немає правильних записів робіт.',
@@ -231,13 +265,14 @@
       'data.restoreTitle': 'Замінити дані в телефоні?',
       'data.noName': 'без назви',
       'data.restoreDesc': 'Файл: {fileName}. Зараз у телефоні: {types}, {entries} і {sites}. Якщо натиснути «Замінити», вони зникнуть, і залишаться дані з файлу.',
+      'data.restoreSettings': 'У файлі: щоденник «{name}», мова: {language}.',
       'data.replace': 'Замінити',
       'data.readError': 'Не вдалося прочитати файл. Спробуйте ще раз.'
     },
 
     en: {
-      'app.title': 'Plumber — work log',
-      'app.description': 'Work and earnings log for a plumber. Works offline.',
+      'app.title': '{name} — work log',
+      'app.description': '{name} — work and earnings log. Works offline.',
       'brand.kicker': 'Work log',
       'brand.name': 'Plumber',
       'nav.label': 'Sections',
@@ -392,6 +427,36 @@
       'toast.siteDeleted': 'Site “{name}” deleted',
       'toast.siteDeletedAlready': 'This site has already been deleted.',
 
+      'worklog.plumber': 'Plumber',
+      'worklog.electrician': 'Electrician',
+      'worklog.nail_female': 'Nail technician (female)',
+      'worklog.nail_male': 'Nail technician (male)',
+      'worklog.tiler': 'Tiler',
+      'worklog.painter': 'Painter',
+      'worklog.carpenter': 'Carpenter',
+      'worklog.builder': 'Builder',
+
+      'settings.title': 'Settings',
+      'settings.desc': 'Work-log name, language and data.',
+      'settings.buttonAria': 'Settings',
+      'settings.nameTitle': 'Work-log name',
+      'settings.nameDesc': 'This name shows at the top of the screen, in the browser tab and on the main screen.',
+      'settings.professionLabel': 'Profession',
+      'settings.customLabel': 'Own name',
+      'settings.customHint': 'Type any name. It shows exactly as you type it.',
+      'settings.customPlaceholder': 'For example: Plumber Alexander',
+      'settings.customApply': 'Apply',
+      'settings.homeIconNote': 'The icon label on the Home Screen does not change by itself. To update it on iPhone, remove the icon and add the app again.',
+      'settings.langDesc': 'Language of buttons, labels and built-in names.',
+      'settings.dataDesc': 'Backup and transfer to another phone.',
+      'settings.dataRow': 'Save or transfer data',
+      'settings.dataRowDesc': 'One file with all the data.',
+      'settings.nameToast': 'Work-log name changed',
+      'settings.langToast': 'Language changed',
+
+      'err.worklogEmpty': 'Type a work-log name.',
+      'err.worklogLong': 'The name can have up to 40 characters.',
+
       'lang.buttonAria': 'Change language. Now: {language}',
       'lang.kicker': 'Language',
       'lang.title': 'Choose a language',
@@ -404,11 +469,11 @@
       'data.sitesStat': 'Sites',
       'data.save': 'Save data',
       'data.transfer': 'Transfer data',
-      'data.note': '“Save data” creates one file with all work types, sites and entries. “Transfer data” reads such a file. The file does not go to the internet.',
+      'data.note': '“Save data” creates one file with the work-log name, language, work types, sites and entries. “Transfer data” reads such a file. The file does not go to the internet.',
       'data.fileReady': 'The file “{fileName}” is ready',
       'data.fileDownloaded': 'The file “{fileName}” was downloaded',
       'data.errNotBackupFile': 'This is not a backup file. Choose a santehnik-…json file.',
-      'data.errNotAppBackup': 'This is not a backup file from the “Plumber” app.',
+      'data.errNotAppBackup': 'This is not a backup file from the “{name}” app.',
       'data.errNewerVersion': 'This file was made by a newer version of the app. Update the app.',
       'data.errNoTypes': 'The file has no valid work types.',
       'data.errNoEntries': 'The file has no valid work entries.',
@@ -418,13 +483,14 @@
       'data.restoreTitle': 'Replace the data on the phone?',
       'data.noName': 'no name',
       'data.restoreDesc': 'File: {fileName}. On the phone now: {types}, {entries} and {sites}. If you press “Replace”, they will disappear, and the data from the file will remain.',
+      'data.restoreSettings': 'In the file: work log “{name}”, language: {language}.',
       'data.replace': 'Replace',
       'data.readError': 'Could not read the file. Try again.'
     },
 
     pl: {
-      'app.title': 'Hydraulik — dziennik pracy',
-      'app.description': 'Dziennik pracy i zarobków hydraulika. Działa bez internetu.',
+      'app.title': '{name} — dziennik pracy',
+      'app.description': '{name} — dziennik pracy i zarobków. Działa bez internetu.',
       'brand.kicker': 'Dziennik pracy',
       'brand.name': 'Hydraulik',
       'nav.label': 'Sekcje',
@@ -579,6 +645,36 @@
       'toast.siteDeleted': 'Budowa „{name}” usunięta',
       'toast.siteDeletedAlready': 'Ta budowa została już usunięta.',
 
+      'worklog.plumber': 'Hydraulik',
+      'worklog.electrician': 'Elektryk',
+      'worklog.nail_female': 'Manicurzystka',
+      'worklog.nail_male': 'Manicurzysta',
+      'worklog.tiler': 'Glazurnik',
+      'worklog.painter': 'Malarz',
+      'worklog.carpenter': 'Stolarz',
+      'worklog.builder': 'Budowlaniec',
+
+      'settings.title': 'Ustawienia',
+      'settings.desc': 'Nazwa dziennika, język i dane.',
+      'settings.buttonAria': 'Ustawienia',
+      'settings.nameTitle': 'Nazwa dziennika pracy',
+      'settings.nameDesc': 'Ta nazwa jest widoczna u góry ekranu, na karcie przeglądarki i na głównym ekranie.',
+      'settings.professionLabel': 'Zawód',
+      'settings.customLabel': 'Własna nazwa',
+      'settings.customHint': 'Wpisz dowolną nazwę. Pokazuje się dokładnie tak, jak ją wpiszesz.',
+      'settings.customPlaceholder': 'Na przykład: Hydraulik Aleksander',
+      'settings.customApply': 'Zastosuj',
+      'settings.homeIconNote': 'Nazwa ikony na ekranie początkowym nie zmienia się sama. Aby ją odświeżyć na iPhone, usuń ikonę i dodaj aplikację ponownie.',
+      'settings.langDesc': 'Język przycisków, etykiet i wbudowanych nazw.',
+      'settings.dataDesc': 'Kopia zapasowa i przeniesienie na inny telefon.',
+      'settings.dataRow': 'Zapisz lub przenieś dane',
+      'settings.dataRowDesc': 'Jeden plik ze wszystkimi danymi.',
+      'settings.nameToast': 'Nazwa dziennika zmieniona',
+      'settings.langToast': 'Język zmieniony',
+
+      'err.worklogEmpty': 'Wpisz nazwę dziennika.',
+      'err.worklogLong': 'Nazwa może mieć do 40 znaków.',
+
       'lang.buttonAria': 'Zmień język. Teraz: {language}',
       'lang.kicker': 'Język',
       'lang.title': 'Wybierz język',
@@ -591,11 +687,11 @@
       'data.sitesStat': 'Budowy',
       'data.save': 'Zapisz dane',
       'data.transfer': 'Przenieś dane',
-      'data.note': '„Zapisz dane” utworzy jeden plik ze wszystkimi rodzajami pracy, budowami i wpisami. „Przenieś dane” odczyta taki plik. Plik nie trafia do internetu.',
+      'data.note': '„Zapisz dane” utworzy jeden plik z nazwą dziennika, językiem, rodzajami pracy, budowami i wpisami. „Przenieś dane” odczyta taki plik. Plik nie trafia do internetu.',
       'data.fileReady': 'Plik „{fileName}” jest gotowy',
       'data.fileDownloaded': 'Plik „{fileName}” został pobrany',
       'data.errNotBackupFile': 'To nie jest plik kopii zapasowej. Wybierz plik santehnik-…json.',
-      'data.errNotAppBackup': 'To nie jest plik kopii zapasowej aplikacji „Hydraulik”.',
+      'data.errNotAppBackup': 'To nie jest plik kopii zapasowej aplikacji „{name}”.',
       'data.errNewerVersion': 'Ten plik został utworzony przez nowszą wersję aplikacji. Zaktualizuj aplikację.',
       'data.errNoTypes': 'Plik nie zawiera prawidłowych rodzajów pracy.',
       'data.errNoEntries': 'Plik nie zawiera prawidłowych wpisów pracy.',
@@ -605,6 +701,7 @@
       'data.restoreTitle': 'Zastąpić dane w telefonie?',
       'data.noName': 'bez nazwy',
       'data.restoreDesc': 'Plik: {fileName}. Teraz w telefonie: {types}, {entries} i {sites}. Jeśli naciśniesz „Zastąp”, znikną, a pozostaną dane z pliku.',
+      'data.restoreSettings': 'W pliku: dziennik „{name}”, język: {language}.',
       'data.replace': 'Zastąp',
       'data.readError': 'Nie udało się odczytać pliku. Spróbuj ponownie.'
     }
@@ -766,85 +863,68 @@
     return UNIT_CHIPS.slice();
   }
 
-  /* ---------- Static page text and language button ---------- */
+  /* ---------- Work-log name (profession) ---------- */
 
-  const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-  const GLOBE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>';
+  function normalizeWorklog(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const custom = String(src.custom == null ? '' : src.custom).trim().slice(0, WORKLOG_CUSTOM_MAX);
+    let preset = src.preset == null ? '' : String(src.preset);
+    if (preset === 'custom') {
+      if (!custom) preset = DEFAULT_WORKLOG_PRESET;
+    } else if (!WORKLOG_PRESETS.includes(preset)) {
+      preset = DEFAULT_WORKLOG_PRESET;
+    }
+    return { preset: preset, custom: custom };
+  }
+
+  function readStoredWorklog() {
+    try {
+      const raw = localStorage.getItem('santehnik.v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return normalizeWorklog(parsed.worklog);
+      }
+    } catch (error) { /* storage is not available: use the default name */ }
+    return normalizeWorklog(null);
+  }
+
+  let worklog = readStoredWorklog();
+
+  function getWorklog() {
+    return { preset: worklog.preset, custom: worklog.custom };
+  }
+
+  function worklogName(value) {
+    const item = value ? normalizeWorklog(value) : worklog;
+    if (item.preset === 'custom' && item.custom) return item.custom;
+    return t('worklog.' + (item.preset === 'custom' ? DEFAULT_WORKLOG_PRESET : item.preset));
+  }
+
+  function setWorklog(value) {
+    worklog = normalizeWorklog(value);
+    applyStatic();
+  }
+
+  /* ---------- Static page text ---------- */
 
   function applyStatic() {
     document.documentElement.lang = current;
-    document.title = t('app.title');
+    const name = worklogName();
+    document.title = t('app.title', { name: name });
     const desc = document.querySelector('meta[name="description"]');
-    if (desc) desc.setAttribute('content', t('app.description'));
+    if (desc) desc.setAttribute('content', t('app.description', { name: name }));
+    const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (appleTitle) appleTitle.setAttribute('content', name);
     const kicker = document.querySelector('.brand-kicker');
     if (kicker) kicker.textContent = t('brand.kicker');
-    const name = document.querySelector('.brand-name');
-    if (name) name.textContent = t('brand.name');
+    const brandName = document.querySelector('.brand-name');
+    if (brandName) brandName.textContent = name;
     const nav = document.getElementById('bottom-nav');
     if (nav) nav.setAttribute('aria-label', t('nav.label'));
     const noscript = document.querySelector('noscript');
     if (noscript) noscript.textContent = t('nav.noscript');
-    const btn = document.getElementById('lang-open-btn');
-    if (btn) {
-      const label = btn.querySelector('span');
-      if (label) label.textContent = LANG_SHORT[current];
-      btn.setAttribute('aria-label', t('lang.buttonAria', { language: LANG_NAMES[current] }));
-    }
-  }
-
-  let sheetNodes = [];
-
-  function clearSheetNodes() {
-    if (!sheetNodes.length) return;
-    sheetNodes.forEach((node) => node.remove());
-    sheetNodes = [];
-    document.body.classList.remove('modal-open');
-  }
-
-  function closeSheet() {
-    clearSheetNodes();
-    const btn = document.getElementById('lang-open-btn');
-    if (btn) btn.focus({ preventScroll: true });
-  }
-
-  function mountSheet(html, focusSelector) {
-    clearSheetNodes();
-    const root = document.getElementById('modal-root') || document.body;
-    const wrap = document.createElement('div');
-    wrap.innerHTML = html;
-    sheetNodes = Array.from(wrap.children);
-    sheetNodes.forEach((node) => root.appendChild(node));
-    document.body.classList.add('modal-open');
-    if (focusSelector) {
-      const el = root.querySelector(focusSelector);
-      if (el) el.focus({ preventScroll: true });
-    }
-  }
-
-  function openLanguageSheet() {
-    const options = SUPPORTED.map((lang) => {
-      const active = lang === current;
-      return '<button type="button" class="lang-option' + (active ? ' is-active' : '') + '" data-lang-action="pick" data-lang="' + lang + '" lang="' + lang + '" aria-pressed="' + active + '">' +
-        '<span>' + esc(LANG_NAMES[lang]) + '</span>' +
-        '<span class="lang-option-check" aria-hidden="true">✓</span>' +
-      '</button>';
-    }).join('');
-
-    mountSheet(
-      '<div class="modal-backdrop" data-lang-action="close"></div>' +
-      '<div class="sheet lang-sheet" role="dialog" aria-modal="true" aria-labelledby="lang-title">' +
-        '<div class="sheet-handle" aria-hidden="true"></div>' +
-        '<div class="sheet-head">' +
-          '<div>' +
-            '<span class="sheet-kicker">' + esc(t('lang.kicker')) + '</span>' +
-            '<h2 id="lang-title">' + esc(t('lang.title')) + '</h2>' +
-          '</div>' +
-          '<button type="button" class="icon-btn" data-lang-action="close" aria-label="' + esc(t('modal.close')) + '">✕</button>' +
-        '</div>' +
-        '<div class="lang-list">' + options + '</div>' +
-      '</div>',
-      '.lang-option.is-active'
-    );
+    const gear = document.getElementById('settings-open-btn');
+    if (gear) gear.setAttribute('aria-label', t('settings.buttonAria'));
   }
 
   function setLang(lang) {
@@ -863,45 +943,13 @@
     return changed;
   }
 
-  document.addEventListener('click', (event) => {
-    const target = event.target.closest && event.target.closest('[data-lang-action]');
-    if (target) {
-      const action = target.dataset.langAction;
-      if (action === 'close') closeSheet();
-      else if (action === 'pick') {
-        const next = target.dataset.lang;
-        closeSheet();
-        if (next !== current) setLang(next);
-      }
-      return;
-    }
-    if (event.target.closest && event.target.closest('#lang-open-btn')) {
-      openLanguageSheet();
-    }
-  });
-
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && sheetNodes.length) closeSheet();
-  });
-
-  function mountButton() {
-    const topbar = document.querySelector('.topbar');
-    if (!topbar || document.getElementById('lang-open-btn')) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'lang-open-btn';
-    btn.className = 'topbar-btn lang-btn';
-    btn.innerHTML = GLOBE_ICON + '<span>' + esc(LANG_SHORT[current]) + '</span>';
-    topbar.appendChild(btn);
-    applyStatic();
-  }
-
   window.SantehnikI18n = {
     getLang: getLang,
     setLang: setLang,
     t: t,
     locale: getLang,
     supported: () => SUPPORTED.slice(),
+    languageName: (lang) => LANG_NAMES[lang] || '',
     monthName: monthName,
     monthGen: monthGen,
     weekdayName: weekdayName,
@@ -915,13 +963,14 @@
     unitKey: unitKey,
     canonicalUnit: canonicalUnit,
     unitSuggestions: unitSuggestions,
-    unitChips: unitChips
+    unitChips: unitChips,
+    worklogPresets: () => WORKLOG_PRESETS.slice(),
+    worklogMax: WORKLOG_CUSTOM_MAX,
+    normalizeWorklog: normalizeWorklog,
+    getWorklog: getWorklog,
+    worklogName: worklogName,
+    setWorklog: setWorklog
   };
 
   applyStatic();
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountButton);
-  } else {
-    mountButton();
-  }
 })();
