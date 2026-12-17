@@ -71,6 +71,9 @@
   function typesCountLabel(n) {
     return t('count.types', { n });
   }
+  function sitesCountLabel(n) {
+    return t('count.sites', { n });
+  }
 
   /* =========================================================
      Icons
@@ -80,6 +83,8 @@
     home: '<path d="M3 10.8 12 3.5l9 7.3"/><path d="M5.5 9.6V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.6"/><path d="M9.5 21v-6.5h5V21"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13.2V3h10.2l7.4 7.4a2 2 0 0 1 0 3Z"/><circle cx="7.6" cy="7.6" r="1.2" fill="currentColor" stroke="none"/>',
+    pin: '<path d="M12 21s7-6.1 7-11.5a7 7 0 1 0-14 0C5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    sites: '<path d="M4 21V5.5A1.5 1.5 0 0 1 5.5 4h7A1.5 1.5 0 0 1 14 5.5V21"/><path d="M14 10h4.5A1.5 1.5 0 0 1 20 11.5V21"/><path d="M2.5 21h19"/><path d="M7 8h3M7 12h3M7 16h3M17 14h.01M17 17.5h.01"/>',
     chevronLeft: '<path d="m15 18-6-6 6-6"/>',
     chevronRight: '<path d="m9 18 6-6-6-6"/>',
     trash: '<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="m6.5 7 .9 12.2a1.3 1.3 0 0 0 1.3 1.2h6.6a1.3 1.3 0 0 0 1.3-1.2L17.5 7"/><path d="M10 11v5.5M14 11v5.5"/>',
@@ -169,6 +174,17 @@
     };
   }
 
+  function normalizeSite(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = String(raw.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!name) return null;
+    return {
+      id: raw.id != null ? String(raw.id).slice(0, 100) : uid(),
+      name,
+      createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : 0
+    };
+  }
+
   function normalizeEntry(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const name = String(raw.name ?? '').trim().slice(0, 60);
@@ -187,13 +203,15 @@
       priceGr,
       name,
       unit,
+      siteId: raw.siteId != null ? String(raw.siteId).slice(0, 100) : '',
+      siteName: String(raw.siteName ?? '').trim().replace(/\s+/g, ' ').slice(0, 80),
       createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : 0
     };
   }
 
-  function writeDataRaw(workTypes, entries) {
+  function writeDataRaw(workTypes, entries, sites) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, workTypes, entries }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, workTypes, entries, sites }));
       return true;
     } catch (error) {
       console.warn('Could not save the data', error);
@@ -215,7 +233,8 @@
         if (parsed && Array.isArray(parsed.workTypes) && Array.isArray(parsed.entries)) {
           return {
             workTypes: parsed.workTypes.map(normalizeType).filter(Boolean),
-            entries: parsed.entries.map(normalizeEntry).filter(Boolean)
+            entries: parsed.entries.map(normalizeEntry).filter(Boolean),
+            sites: Array.isArray(parsed.sites) ? parsed.sites.map(normalizeSite).filter(Boolean) : []
           };
         }
       } catch (error) {
@@ -224,8 +243,8 @@
     }
 
     const seeded = seedWorkTypes();
-    if (raw === null) writeDataRaw(seeded, []);
-    return { workTypes: seeded, entries: [] };
+    if (raw === null) writeDataRaw(seeded, [], []);
+    return { workTypes: seeded, entries: [], sites: [] };
   }
 
   /* =========================================================
@@ -238,13 +257,18 @@
   const state = {
     workTypes: initialData.workTypes,
     entries: initialData.entries,
-    tab: 'home',                 // home | add | types
+    sites: initialData.sites,
+    tab: 'home',                 // home | add | types | sites
     mode: 'month',               // month | year
     homeYear: initialNow.getFullYear(),
     homeMonth: initialNow.getMonth() + 1, // 1..12
+    siteFilter: 'all',
+    siteView: 'list',            // list | detail
+    siteDetailKey: null,
     add: {
       date: localDateString(initialNow),
       typeId: '',
+      siteId: '',
       qty: ''
     },
     modal: null,
@@ -308,6 +332,114 @@
   }
 
   /* =========================================================
+     Sites: saved list, entry snapshots and period groups
+     ========================================================= */
+
+  function currentPeriodEntries() {
+    return state.mode === 'month'
+      ? entriesForMonth(state.homeYear, state.homeMonth)
+      : entriesForYear(state.homeYear);
+  }
+
+  function siteById(id) {
+    return state.sites.find((site) => site.id === id) || null;
+  }
+
+  function sortedSites() {
+    return state.sites.slice().sort((a, b) => a.name.localeCompare(b.name, I18n.locale()));
+  }
+
+  function entrySiteLabel(entry) {
+    if (!entry) return '';
+    if (entry.siteName) return entry.siteName;
+    const site = siteById(entry.siteId);
+    return site ? site.name : '';
+  }
+
+  // The key keeps entries tied to a saved site by id. If the site was deleted,
+  // the saved name snapshot and id still form a separate history group.
+  function entrySiteFilterKey(entry) {
+    if (entry.siteId) return 'site:' + entry.siteId;
+    if (entry.siteName) return 'name:' + entry.siteName;
+    return 'none';
+  }
+
+  function filterEntriesBySite(entries, filterKey) {
+    if (!filterKey || filterKey === 'all') return entries;
+    return entries.filter((entry) => entrySiteFilterKey(entry) === filterKey);
+  }
+
+  function getSiteFilterOptions() {
+    const options = [{ key: 'all', label: t('home.allSites') }];
+    const savedIds = new Set(state.sites.map((site) => site.id));
+    for (const site of sortedSites()) {
+      options.push({ key: 'site:' + site.id, label: site.name });
+    }
+    const seen = new Set();
+    for (const entry of state.entries) {
+      const key = entrySiteFilterKey(entry);
+      if (key === 'none' || seen.has(key)) continue;
+      if (key.startsWith('site:') && savedIds.has(key.slice(5))) continue;
+      seen.add(key);
+      options.push({ key, label: entrySiteLabel(entry) || t('site.deletedName') });
+    }
+    if (state.entries.some((entry) => entrySiteFilterKey(entry) === 'none')) {
+      options.push({ key: 'none', label: t('site.none') });
+    }
+    return options;
+  }
+
+  function makeSiteGroup(key, name, options, entries) {
+    const workGroups = buildGroups(entries);
+    return {
+      key,
+      name,
+      saved: Boolean(options.saved),
+      unsited: Boolean(options.unsited),
+      deleted: Boolean(options.deleted),
+      site: options.site || null,
+      entries,
+      workGroups,
+      totalGr: totalCostGr(entries)
+    };
+  }
+
+  function getSiteGroups(entries) {
+    const savedIds = new Set(state.sites.map((site) => site.id));
+    const savedGroups = sortedSites().map((site) => {
+      const siteEntries = entries.filter((entry) => entry.siteId === site.id);
+      return makeSiteGroup('site:' + site.id, site.name, { saved: true, site }, siteEntries);
+    });
+
+    const otherMap = new Map();
+    for (const entry of entries) {
+      const key = entrySiteFilterKey(entry);
+      if (key.startsWith('site:') && savedIds.has(key.slice(5))) continue;
+      let group = otherMap.get(key);
+      if (!group) {
+        const unsited = key === 'none';
+        const name = unsited ? t('site.none') : (entrySiteLabel(entry) || t('site.deletedName'));
+        group = { key, name, unsited, deleted: !unsited, entries: [] };
+        otherMap.set(key, group);
+      }
+      group.entries.push(entry);
+    }
+    const others = Array.from(otherMap.values())
+      .map((group) => makeSiteGroup(group.key, group.name, { unsited: group.unsited, deleted: group.deleted }, group.entries))
+      .sort((a, b) => b.totalGr - a.totalGr || a.name.localeCompare(b.name, I18n.locale()));
+
+    const active = savedGroups.filter((group) => group.entries.length)
+      .sort((a, b) => b.totalGr - a.totalGr || a.name.localeCompare(b.name, I18n.locale()));
+    const empty = savedGroups.filter((group) => !group.entries.length)
+      .sort((a, b) => a.name.localeCompare(b.name, I18n.locale()));
+    return active.concat(empty, others);
+  }
+
+  function findSiteGroup(key, entries) {
+    return getSiteGroups(entries || state.entries).find((group) => group.key === key) || null;
+  }
+
+  /* =========================================================
      Main render
      ========================================================= */
 
@@ -322,13 +454,39 @@
     }
   }
 
+  function ensureAddSite() {
+    if (state.add.siteId && !state.sites.some((site) => site.id === state.add.siteId)) {
+      state.add.siteId = '';
+    }
+  }
+
+  function ensureSiteFilter() {
+    if (state.siteFilter === 'all') return;
+    if (!getSiteFilterOptions().some((option) => option.key === state.siteFilter)) {
+      state.siteFilter = 'all';
+    }
+  }
+
+  function ensureSiteDetail() {
+    if (state.tab !== 'sites' || state.siteView !== 'detail' || !state.siteDetailKey) return;
+    if (!findSiteGroup(state.siteDetailKey, state.entries)) {
+      state.siteView = 'list';
+      state.siteDetailKey = null;
+    }
+  }
+
   function render() {
     ensureAddType();
+    ensureAddSite();
+    ensureSiteFilter();
+    ensureSiteDetail();
 
     if (state.tab === 'home') {
       mainEl.innerHTML = renderHome();
     } else if (state.tab === 'add') {
       mainEl.innerHTML = renderAdd();
+    } else if (state.tab === 'sites') {
+      mainEl.innerHTML = renderSites();
     } else {
       mainEl.innerHTML = renderTypes();
     }
@@ -339,6 +497,7 @@
     const tabs = [
       { id: 'home', label: t('nav.home'), icon: 'home' },
       { id: 'add', label: t('nav.add'), icon: 'plus' },
+      { id: 'sites', label: t('nav.sites'), icon: 'sites' },
       { id: 'types', label: t('nav.types'), icon: 'tag' }
     ];
     navEl.innerHTML = tabs.map((tab) => {
@@ -354,22 +513,20 @@
      Home screen
      ========================================================= */
 
-  function renderHome() {
+  function periodTitle() {
     const isMonth = state.mode === 'month';
-    const { homeYear: year, homeMonth: month } = state;
-    const periodEntries = isMonth ? entriesForMonth(year, month) : entriesForYear(year);
-    const groups = buildGroups(periodEntries);
-    const totalGr = totalCostGr(periodEntries);
+    return isMonth
+      ? `${I18n.monthName(state.homeMonth - 1)} ${state.homeYear}`
+      : t('home.yearTitle', { year: state.homeYear });
+  }
 
+  function renderPeriodToolbar() {
+    const isMonth = state.mode === 'month';
     const nowDate = new Date();
     const isCurrentPeriod = isMonth
-      ? (year === nowDate.getFullYear() && month === nowDate.getMonth() + 1)
-      : year === nowDate.getFullYear();
-
-    const title = isMonth ? `${I18n.monthName(month - 1)} ${year}` : t('home.yearTitle', { year });
-    const emptySummaryText = isMonth ? t('home.emptyMonth') : t('home.emptyYear');
-
-    const toolbar = `
+      ? (state.homeYear === nowDate.getFullYear() && state.homeMonth === nowDate.getMonth() + 1)
+      : state.homeYear === nowDate.getFullYear();
+    return `
       <div class="home-toolbar">
         <div class="segmented" role="group" aria-label="${esc(t('home.modeGroup'))}">
           <button type="button" class="seg-btn${isMonth ? ' is-active' : ''}" data-action="set-mode" data-mode="month" aria-pressed="${isMonth}">${esc(t('home.month'))}</button>
@@ -377,6 +534,32 @@
         </div>
         ${isCurrentPeriod ? '' : `<button type="button" class="today-btn" data-action="go-today" aria-label="${esc(isMonth ? t('home.goCurrentMonth') : t('home.goCurrentYear'))}">${esc(t('home.now'))}</button>`}
       </div>`;
+  }
+
+  function renderHomeSiteFilter() {
+    const options = getSiteFilterOptions();
+    if (options.length <= 1) return '';
+    return `
+      <div class="site-filter-row">
+        <span class="site-filter-icon" aria-hidden="true">${icon('pin')}</span>
+        <select id="home-site-filter" aria-label="${esc(t('home.siteFilterAria'))}">
+          ${options.map((option) => `<option value="${esc(option.key)}"${option.key === state.siteFilter ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}
+        </select>
+      </div>`;
+  }
+
+  function renderHome() {
+    const isMonth = state.mode === 'month';
+    const { homeYear: year } = state;
+    const rawPeriodEntries = currentPeriodEntries();
+    const periodEntries = filterEntriesBySite(rawPeriodEntries, state.siteFilter);
+    const groups = buildGroups(periodEntries);
+    const totalGr = totalCostGr(periodEntries);
+
+    const title = periodTitle();
+    const emptySummaryText = isMonth ? t('home.emptyMonth') : t('home.emptyYear');
+    const toolbar = renderPeriodToolbar();
+    const siteFilterHtml = renderHomeSiteFilter();
 
     const summary = `
       <article class="summary-card" aria-labelledby="period-title">
@@ -409,6 +592,7 @@
     if (isMonth) {
       return `
         ${toolbar}
+        ${siteFilterHtml}
         ${summary}
         <section aria-labelledby="entries-title">
           <div class="section-head">
@@ -421,6 +605,7 @@
 
     return `
       ${toolbar}
+      ${siteFilterHtml}
       ${summary}
       <section aria-labelledby="months-title">
         <div class="section-head">
@@ -454,7 +639,10 @@
           <button type="button" class="btn btn-primary" data-action="go-tab" data-tab="add">${icon('plus')} ${esc(t('home.addWork'))}</button>
         </div>`;
     }
+    return renderEntriesByDate(entries);
+  }
 
+  function renderEntriesByDate(entries, options = {}) {
     const sorted = entries.slice().sort((a, b) => {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       return (b.createdAt || 0) - (a.createdAt || 0);
@@ -470,15 +658,16 @@
       <section class="day-group" aria-label="${esc(dateHeading(date))}">
         <h3 class="day-title">${esc(dateHeading(date))}</h3>
         <div class="entry-list">
-          ${dayEntries.map(renderEntryCard).join('')}
+          ${dayEntries.map((entry) => renderEntryCard(entry, options)).join('')}
         </div>
       </section>`).join('');
   }
 
-  function renderEntryCard(entry) {
+  function renderEntryCard(entry, options = {}) {
     const name = entryDisplayName(entry);
     const unit = I18n.unitQtyLabel(entry.unit, entry.qtyMilli);
     const costGr = costGrFor(entry.qtyMilli, entry.priceGr);
+    const siteName = options.hideSite ? '' : entrySiteLabel(entry);
     return `
       <article class="entry-card" style="--dot:${colorForType(entry.typeId)}">
         <span class="entry-bar" aria-hidden="true"></span>
@@ -487,6 +676,7 @@
             <span class="entry-name">${esc(name)}</span>
             <span class="entry-cost">${formatMoney(costGr)}</span>
           </div>
+          ${siteName ? `<div class="entry-site">${icon('pin')}<span>${esc(siteName)}</span></div>` : ''}
           <div class="entry-bottom">
             <span class="entry-meta">${formatQty(entry.qtyMilli)} ${esc(unit)} × ${formatMoney(entry.priceGr)}</span>
             <button type="button" class="icon-btn entry-delete" data-action="ask-delete-entry" data-id="${esc(entry.id)}" aria-label="${esc(t('home.deleteEntryAria', { name, qty: formatQty(entry.qtyMilli), unit }))}">${icon('trash')}</button>
@@ -500,7 +690,7 @@
     const rows = [];
 
     for (let month = 1; month <= 12; month++) {
-      const monthEntries = entriesForMonth(year, month);
+      const monthEntries = filterEntriesBySite(entriesForMonth(year, month), state.siteFilter);
       const groups = buildGroups(monthEntries);
       const totalGr = totalCostGr(monthEntries);
       const isCurrent = year === nowDate.getFullYear() && month === nowDate.getMonth() + 1;
@@ -573,6 +763,11 @@
       `<option value="">${esc(t('add.typePlaceholder'))}</option>`,
       ...state.workTypes.map((type) => `<option value="${esc(type.id)}"${type.id === state.add.typeId ? ' selected' : ''}>${esc(I18n.typeName(type))} — ${formatMoney(type.priceGr)} / ${esc(I18n.unitLabel(type.unit))}</option>`)
     ].join('');
+    const siteOptions = [
+      `<option value="">${esc(t('site.none'))}</option>`,
+      ...sortedSites().map((site) => `<option value="${esc(site.id)}"${site.id === state.add.siteId ? ' selected' : ''}>${esc(site.name)}</option>`),
+      `<option value="__new__">${esc(t('site.newOption'))}</option>`
+    ].join('');
 
     return `
       ${head}
@@ -588,6 +783,12 @@
           <select id="add-type" name="typeId" required>${options}</select>
           <p class="hint" id="add-price-hint">${hintText}</p>
           <p class="field-error" id="err-add-type" role="alert" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="add-site">${esc(t('field.site'))}</label>
+          <select id="add-site" name="siteId">${siteOptions}</select>
+          <p class="hint">${esc(t('add.siteHint'))}</p>
         </div>
 
         <div class="field">
@@ -634,6 +835,175 @@
         ? `${formatQty(preview.qtyMilli)} ${I18n.unitQtyLabel(preview.type.unit, preview.qtyMilli)} × ${formatMoney(preview.type.priceGr)}`
         : t('add.enterQty'));
     total.textContent = formatMoney(preview.costGr);
+  }
+
+  /* =========================================================
+     Sites screen
+     ========================================================= */
+
+  function renderSites() {
+    if (state.siteView === 'detail' && state.siteDetailKey) {
+      const group = findSiteGroup(state.siteDetailKey, state.entries);
+      if (group) return renderSiteDetail(group);
+    }
+    return renderSitesList();
+  }
+
+  function renderSitesList() {
+    const head = `
+      <section class="page-head">
+        <h2>${esc(t('sites.title'))}</h2>
+        <p>${esc(t('sites.desc'))}</p>
+      </section>`;
+    const rawPeriodEntries = currentPeriodEntries();
+    const groups = getSiteGroups(rawPeriodEntries);
+    const savedGroups = groups.filter((group) => group.saved);
+    const otherGroups = groups.filter((group) => !group.saved);
+    const totalGr = totalCostGr(rawPeriodEntries);
+    const isMonth = state.mode === 'month';
+    const title = periodTitle();
+    const toolbar = renderPeriodToolbar();
+
+    const summary = `
+      <article class="summary-card sites-summary-card" aria-labelledby="sites-period-title">
+        <div class="summary-orbit" aria-hidden="true"></div>
+        <div class="period-nav">
+          <button type="button" class="period-arrow" data-action="prev-period" aria-label="${esc(isMonth ? t('home.prevMonth') : t('home.prevYear'))}">${icon('chevronLeft')}</button>
+          <div class="period-heading">
+            <span class="period-kicker">${esc(isMonth ? t('home.month') : t('home.year'))}</span>
+            <h2 id="sites-period-title">${esc(title)}</h2>
+          </div>
+          <button type="button" class="period-arrow" data-action="next-period" aria-label="${esc(isMonth ? t('home.nextMonth') : t('home.nextYear'))}">${icon('chevronRight')}</button>
+        </div>
+        <p class="summary-label">${esc(t('sites.summaryLabel'))}</p>
+        <p class="summary-total">${formatMoney(totalGr)}</p>
+        <div class="summary-stats">
+          <div class="stat-box"><span>${esc(t('sites.mySites'))}</span><strong>${state.sites.length}</strong></div>
+          <div class="stat-box"><span>${esc(t('home.jobs'))}</span><strong>${rawPeriodEntries.length}</strong></div>
+        </div>
+      </article>`;
+
+    const hasList = savedGroups.length || otherGroups.length;
+    const emptySites = !savedGroups.length ? `
+      <div class="empty-card">
+        <div class="empty-icon">${icon('pin')}</div>
+        <h3>${esc(t('sites.emptyTitle'))}</h3>
+        <p>${esc(t('sites.emptyText'))}</p>
+      </div>` : '';
+
+    const listHtml = hasList ? `
+      <section aria-labelledby="sites-list-title">
+        <div class="section-head">
+          <h2 id="sites-list-title">${esc(t('sites.listTitle'))}</h2>
+          <span class="count-pill">${esc(sitesCountLabel(state.sites.length))}</span>
+        </div>
+        <div class="site-list">${savedGroups.concat(otherGroups).map(renderSiteCard).join('')}</div>
+        <p class="form-note sites-note">${icon('info')}<span>${esc(t('sites.note'))}</span></p>
+      </section>` : '';
+
+    return `
+      ${head}
+      <button type="button" class="btn btn-primary btn-block sites-add-btn" data-action="open-site-form">${icon('plus')} ${esc(t('sites.add'))}</button>
+      ${toolbar}
+      ${summary}
+      ${emptySites}
+      ${listHtml}`;
+  }
+
+  function renderSiteCard(group) {
+    const hasEntries = group.entries.length > 0;
+    const meta = hasEntries
+      ? `${entriesCountLabel(group.entries.length)} · ${typesCountLabel(group.workGroups.length)}`
+      : t('sites.noEntriesPeriod');
+    const tag = group.deleted ? `<span class="site-deleted-tag">${esc(t('sites.deletedTag'))}</span>` : '';
+    const classes = ['site-card'];
+    if (!hasEntries) classes.push('is-empty');
+    if (!group.saved) classes.push('is-other');
+    const aria = `${group.name}: ${meta}, ${formatMoney(group.totalGr)}`;
+    return `
+      <button type="button" class="${classes.join(' ')}" data-action="open-site" data-key="${esc(group.key)}" aria-label="${esc(aria)}">
+        <span class="site-card-icon" aria-hidden="true">${icon('pin')}</span>
+        <span class="site-card-main">
+          <span class="site-card-name">${esc(group.name)}${tag}</span>
+          <span class="site-card-meta">${esc(meta)}</span>
+        </span>
+        <span class="site-card-side">
+          <strong>${formatMoney(group.totalGr)}</strong>
+          ${icon('chevronRight', 'month-chevron')}
+        </span>
+      </button>`;
+  }
+
+  function renderSiteDetail(group) {
+    const isMonth = state.mode === 'month';
+    const entries = currentPeriodEntries().filter((entry) => entrySiteFilterKey(entry) === group.key);
+    const groups = buildGroups(entries);
+    const totalGr = totalCostGr(entries);
+    const title = periodTitle();
+    const toolbar = renderPeriodToolbar();
+    const siteId = group.site ? group.site.id : '';
+    const tag = group.deleted ? `<span class="site-deleted-tag">${esc(t('sites.deletedTag'))}</span>` : '';
+    const actions = group.saved ? `
+      <div class="site-detail-actions">
+        <button type="button" class="btn btn-primary btn-small" data-action="add-work-for-site" data-id="${esc(siteId)}">${icon('plus')} ${esc(t('sites.addWorkHere'))}</button>
+        <button type="button" class="btn btn-ghost btn-small" data-action="open-site-form" data-id="${esc(siteId)}" aria-label="${esc(t('sites.editAria', { name: group.name }))}">${icon('edit')} ${esc(t('common.edit'))}</button>
+        <button type="button" class="icon-btn danger-ghost" data-action="ask-delete-site" data-id="${esc(siteId)}" aria-label="${esc(t('sites.deleteAria', { name: group.name }))}">${icon('trash')}</button>
+      </div>` : '';
+
+    const summary = `
+      <article class="summary-card sites-summary-card" aria-labelledby="site-period-title">
+        <div class="summary-orbit" aria-hidden="true"></div>
+        <div class="period-nav">
+          <button type="button" class="period-arrow" data-action="prev-period" aria-label="${esc(isMonth ? t('home.prevMonth') : t('home.prevYear'))}">${icon('chevronLeft')}</button>
+          <div class="period-heading">
+            <span class="period-kicker">${esc(isMonth ? t('home.month') : t('home.year'))}</span>
+            <h2 id="site-period-title">${esc(title)}</h2>
+          </div>
+          <button type="button" class="period-arrow" data-action="next-period" aria-label="${esc(isMonth ? t('home.nextMonth') : t('home.nextYear'))}">${icon('chevronRight')}</button>
+        </div>
+        <p class="summary-label">${esc(t('sites.summaryLabel'))}</p>
+        <p class="summary-total">${formatMoney(totalGr)}</p>
+        <div class="summary-stats">
+          <div class="stat-box"><span>${esc(t('home.jobs'))}</span><strong>${entries.length}</strong></div>
+          <div class="stat-box"><span>${esc(t('home.workTypes'))}</span><strong>${groups.length}</strong></div>
+        </div>
+        <div class="breakdown">
+          <div class="breakdown-head"><span>${esc(t('home.done'))}</span><span>${esc(t('home.amount'))}</span></div>
+          ${groups.length
+            ? groups.map(renderSummaryRow).join('')
+            : `<p class="breakdown-empty">${esc(t('sites.emptyPeriodTitle'))}</p>`}
+        </div>
+      </article>`;
+
+    const entriesSection = entries.length
+      ? `<section aria-labelledby="site-entries-title">
+           <div class="section-head">
+             <h2 id="site-entries-title">${esc(t('sites.entriesTitle'))}</h2>
+             <span class="count-pill">${esc(entriesCountLabel(entries.length))}</span>
+           </div>
+           ${renderEntriesByDate(entries, { hideSite: true })}
+         </section>`
+      : `<div class="empty-card">
+           <div class="empty-icon">${icon('pin')}</div>
+           <h3>${esc(t('sites.emptyPeriodTitle'))}</h3>
+           <p>${esc(t('sites.emptyPeriodText'))}</p>
+           ${group.saved ? `<button type="button" class="btn btn-primary" data-action="add-work-for-site" data-id="${esc(siteId)}">${icon('plus')} ${esc(t('sites.addWorkHere'))}</button>` : ''}
+         </div>`;
+
+    return `
+      <button type="button" class="back-link" data-action="sites-back">${icon('chevronLeft')} ${esc(t('sites.back'))}</button>
+      <section class="site-detail-head">
+        <div class="site-detail-icon" aria-hidden="true">${icon('pin')}</div>
+        <div class="site-detail-main">
+          <span class="sheet-kicker">${esc(t('field.site'))}</span>
+          <h2>${esc(group.name)}</h2>
+          ${tag ? `<p class="site-detail-sub">${tag}</p>` : ''}
+        </div>
+      </section>
+      ${actions}
+      ${toolbar}
+      ${summary}
+      ${entriesSection}`;
   }
 
   /* =========================================================
@@ -696,8 +1066,33 @@
     document.body.classList.add('modal-open');
     const modal = state.modal;
 
-    if (modal.kind === 'type-form') {
+    if (modal.kind === 'site-form') {
+      if (modal.id && !siteById(modal.id)) {
+        state.modal = null;
+        renderModal();
+        return;
+      }
+      modalRoot.innerHTML = renderSiteFormModal(modal.id);
+    } else if (modal.kind === 'type-form') {
       modalRoot.innerHTML = renderTypeFormModal(modal.id);
+    } else if (modal.kind === 'delete-site') {
+      const site = siteById(modal.id);
+      if (!site) {
+        state.modal = null;
+        renderModal();
+        return;
+      }
+      const usedCount = state.entries.filter((entry) => entry.siteId === site.id).length;
+      const text = usedCount
+        ? t('modal.deleteSiteUsed', { name: site.name, count: entriesCountLabel(usedCount) })
+        : t('modal.deleteSiteText', { name: site.name });
+      modalRoot.innerHTML = renderConfirmModal({
+        title: t('modal.deleteSiteTitle'),
+        text: esc(text),
+        confirmLabel: t('modal.delete'),
+        action: 'confirm-delete-site',
+        id: site.id
+      });
     } else if (modal.kind === 'delete-type') {
       const type = state.workTypes.find((item) => item.id === modal.id);
       if (!type) {
@@ -793,6 +1188,40 @@
       </div>`;
   }
 
+  function renderSiteFormModal(editId) {
+    const editing = editId ? siteById(editId) : null;
+    const nameValue = editing ? editing.name : '';
+    return `
+      <div class="modal-backdrop" data-action="close-modal"></div>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <form id="site-form" novalidate>
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="sheet-head">
+            <div>
+              <span class="sheet-kicker">${esc(editing ? t('common.edit') : t('modal.new'))}</span>
+              <h2 id="modal-title">${esc(editing ? t('modal.editSiteTitle') : t('modal.newSiteTitle'))}</h2>
+            </div>
+            <button type="button" class="icon-btn" data-action="close-modal" aria-label="${esc(t('modal.close'))}">${icon('close')}</button>
+          </div>
+
+          <input type="hidden" name="siteId" value="${editing ? esc(editing.id) : ''}">
+
+          <div class="field">
+            <label for="site-name">${esc(t('field.siteName'))}</label>
+            <input type="text" id="site-name" name="name" maxlength="80" autocomplete="off" placeholder="${esc(t('site.namePlaceholder'))}" value="${esc(nameValue)}" required>
+            <p class="field-error" id="err-site-name" role="alert" hidden></p>
+          </div>
+
+          ${editing ? `<p class="form-note">${icon('info')}<span>${esc(t('modal.editSiteNote'))}</span></p>` : ''}
+
+          <div class="sheet-actions">
+            <button type="button" class="btn btn-secondary" data-action="close-modal">${esc(t('common.cancel'))}</button>
+            <button type="submit" class="btn btn-primary">${esc(t('common.save'))}</button>
+          </div>
+        </form>
+      </div>`;
+  }
+
   function renderConfirmModal({ title, text, confirmLabel, action, id }) {
     return `
       <div class="modal-backdrop" data-action="close-modal"></div>
@@ -873,7 +1302,7 @@
      ========================================================= */
 
   function persist() {
-    const ok = writeDataRaw(state.workTypes, state.entries);
+    const ok = writeDataRaw(state.workTypes, state.entries, state.sites);
     if (!ok) {
       showToast(t('err.saveFailed'), { tone: 'error', duration: 7000 });
     }
@@ -918,11 +1347,13 @@
   function handleAddSubmit() {
     const dateInput = document.getElementById('add-date');
     const typeInput = document.getElementById('add-type');
+    const siteInput = document.getElementById('add-site');
     const qtyInput = document.getElementById('add-qty');
     if (!dateInput || !typeInput || !qtyInput) return;
 
     state.add.date = dateInput.value;
     state.add.typeId = typeInput.value;
+    if (siteInput && siteInput.value !== '__new__') state.add.siteId = siteInput.value;
     state.add.qty = qtyInput.value;
 
     ['add-date', 'add-type', 'add-qty'].forEach(clearFieldError);
@@ -950,6 +1381,7 @@
       return;
     }
 
+    const selectedSite = siteById(state.add.siteId);
     const entry = {
       id: uid(),
       typeId: type.id,
@@ -958,6 +1390,8 @@
       priceGr: type.priceGr, // the price at the moment the work is added
       name: type.name,
       unit: type.unit,
+      siteId: selectedSite ? selectedSite.id : '',
+      siteName: selectedSite ? selectedSite.name : '',
       createdAt: Date.now()
     };
 
@@ -1066,6 +1500,85 @@
     if (saved) showToast(t('toast.typeAdded'));
   }
 
+  function handleSiteSubmit() {
+    const form = document.getElementById('site-form');
+    if (!form) return;
+
+    const idInput = form.querySelector('input[name="siteId"]');
+    const nameInput = document.getElementById('site-name');
+    if (!idInput || !nameInput) return;
+
+    const modal = state.modal && state.modal.kind === 'site-form' ? state.modal : null;
+    const editId = idInput.value || null;
+    const rawName = nameInput.value.trim().replace(/\s+/g, ' ');
+
+    clearFieldError('site-name');
+
+    let valid = true;
+    if (!rawName) {
+      showFieldError('site-name', t('err.siteNameRequired'));
+      valid = false;
+    } else if (rawName.length > 80) {
+      showFieldError('site-name', t('err.siteNameLong'));
+      valid = false;
+    } else {
+      const lower = rawName.toLocaleLowerCase(I18n.locale());
+      const duplicate = state.sites.some((site) => site.id !== editId && site.name.toLocaleLowerCase(I18n.locale()) === lower);
+      if (duplicate) {
+        showFieldError('site-name', t('err.siteNameExists'));
+        valid = false;
+      }
+    }
+
+    if (!valid) {
+      focusFirstInvalid();
+      return;
+    }
+
+    if (editId) {
+      const existing = siteById(editId);
+      if (!existing) {
+        closeModal();
+        showToast(t('toast.siteDeletedAlready'), { tone: 'error' });
+        return;
+      }
+      existing.name = rawName;
+      const saved = persist();
+      closeModal();
+      render();
+      if (saved) showToast(t('toast.siteUpdated'));
+      return;
+    }
+
+    const newSite = { id: uid(), name: rawName, createdAt: Date.now() };
+    state.sites.push(newSite);
+    if (modal && modal.fromAdd) state.add.siteId = newSite.id;
+    const saved = persist();
+    closeModal();
+    render();
+    if (saved) showToast(t('toast.siteAdded'));
+  }
+
+  function deleteSite(id) {
+    const index = state.sites.findIndex((site) => site.id === id);
+    if (index === -1) {
+      closeModal();
+      return;
+    }
+    const [removed] = state.sites.splice(index, 1);
+    const removedKey = 'site:' + id;
+    if (state.add.siteId === id) state.add.siteId = '';
+    if (state.siteFilter === removedKey) state.siteFilter = 'all';
+    if (state.siteDetailKey === removedKey) {
+      state.siteView = 'list';
+      state.siteDetailKey = null;
+    }
+    const saved = persist();
+    closeModal();
+    render();
+    if (saved) showToast(t('toast.siteDeleted', { name: removed.name }));
+  }
+
   function deleteType(id) {
     const index = state.workTypes.findIndex((item) => item.id === id);
     if (index === -1) {
@@ -1098,7 +1611,11 @@
      ========================================================= */
 
   function setTab(tab) {
-    if (!['home', 'add', 'types'].includes(tab)) return;
+    if (!['home', 'add', 'sites', 'types'].includes(tab)) return;
+    if (tab === 'sites') {
+      state.siteView = 'list';
+      state.siteDetailKey = null;
+    }
     state.tab = tab;
     render();
     window.scrollTo(0, 0);
@@ -1166,6 +1683,47 @@
       case 'open-type-form': {
         const id = target.dataset.id || null;
         openModal({ kind: 'type-form', id });
+        break;
+      }
+
+      case 'open-site-form': {
+        const id = target.dataset.id || null;
+        openModal({ kind: 'site-form', id, fromAdd: false });
+        break;
+      }
+
+      case 'ask-delete-site': {
+        const id = target.dataset.id;
+        if (state.sites.some((site) => site.id === id)) openModal({ kind: 'delete-site', id });
+        break;
+      }
+
+      case 'confirm-delete-site':
+        deleteSite(target.dataset.id);
+        break;
+
+      case 'open-site': {
+        const key = target.dataset.key;
+        if (key && findSiteGroup(key, state.entries)) {
+          state.siteView = 'detail';
+          state.siteDetailKey = key;
+          render();
+          window.scrollTo(0, 0);
+        }
+        break;
+      }
+
+      case 'sites-back':
+        state.siteView = 'list';
+        state.siteDetailKey = null;
+        render();
+        window.scrollTo(0, 0);
+        break;
+
+      case 'add-work-for-site': {
+        const id = target.dataset.id || '';
+        state.add.siteId = siteById(id) ? id : '';
+        setTab('add');
         break;
       }
 
@@ -1256,6 +1814,10 @@
         clearFieldError('type-price');
         break;
 
+      case 'site-name':
+        clearFieldError('site-name');
+        break;
+
       default:
         break;
     }
@@ -1272,6 +1834,16 @@
     } else if (target.id === 'add-date') {
       state.add.date = target.value;
       clearFieldError('add-date');
+    } else if (target.id === 'add-site') {
+      if (target.value === '__new__') {
+        target.value = state.add.siteId || '';
+        openModal({ kind: 'site-form', id: null, fromAdd: true });
+      } else {
+        state.add.siteId = target.value;
+      }
+    } else if (target.id === 'home-site-filter') {
+      state.siteFilter = target.value || 'all';
+      render();
     }
   });
 
@@ -1283,6 +1855,9 @@
     } else if (formId === 'type-form') {
       event.preventDefault();
       handleTypeSubmit();
+    } else if (formId === 'site-form') {
+      event.preventDefault();
+      handleSiteSubmit();
     }
   });
 
