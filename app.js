@@ -11,7 +11,7 @@
   const STORAGE_KEY = 'santehnik.v1';
   const MONEY_LOCALE = 'pl-PL';
   const TYPE_COLORS = [
-    '#5B9BFF', '#FFB454', '#4FD1B5', '#B794F6', '#F68BC2', '#D1E8FF', '#FF9A6B', '#A8B6CC'
+    '#5B9BFF', '#FFB454', '#4FD1B5', '#B794F6', '#F68BC2', '#4CC9E8', '#FF9A6B', '#A8B6CC'
   ];
 
   // Ready examples. Prices are only a starting point: Artem can edit or delete them.
