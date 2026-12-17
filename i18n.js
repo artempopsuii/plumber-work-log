@@ -27,13 +27,13 @@
 
   // Built-in units. The Ukrainian form is the key kept in the saved data.
   const UNITS = [
-    { key: 'метр', forms: { uk: 'метр', en: 'meter', pl: 'metr' } },
-    { key: 'штука', forms: { uk: 'штука', en: 'piece', pl: 'sztuka' } },
-    { key: 'точка', forms: { uk: 'точка', en: 'point', pl: 'punkt' } },
-    { key: 'комплект', forms: { uk: 'комплект', en: 'set', pl: 'zestaw' } },
-    { key: 'секція', forms: { uk: 'секція', en: 'section', pl: 'sekcja' } },
-    { key: 'квадратний метр', forms: { uk: 'квадратний метр', en: 'square meter', pl: 'metr kwadratowy' } },
-    { key: 'погонний метр', forms: { uk: 'погонний метр', en: 'running meter', pl: 'metr bieżący' } }
+    { key: 'метр', forms: { uk: 'метр', en: 'meter', pl: 'metr' }, plural: { uk: { few: 'метри', many: 'метрів', frac: 'метра' }, en: { other: 'meters' }, pl: { few: 'metry', many: 'metrów', frac: 'metra' } } },
+    { key: 'штука', forms: { uk: 'штука', en: 'piece', pl: 'sztuka' }, plural: { uk: { few: 'штуки', many: 'штук', frac: 'штуки' }, en: { other: 'pieces' }, pl: { few: 'sztuki', many: 'sztuk', frac: 'sztuki' } } },
+    { key: 'точка', forms: { uk: 'точка', en: 'point', pl: 'punkt' }, plural: { uk: { few: 'точки', many: 'точок', frac: 'точки' }, en: { other: 'points' }, pl: { few: 'punkty', many: 'punktów', frac: 'punktu' } } },
+    { key: 'комплект', forms: { uk: 'комплект', en: 'set', pl: 'zestaw' }, plural: { uk: { few: 'комплекти', many: 'комплектів', frac: 'комплекту' }, en: { other: 'sets' }, pl: { few: 'zestawy', many: 'zestawów', frac: 'zestawu' } } },
+    { key: 'секція', forms: { uk: 'секція', en: 'section', pl: 'sekcja' }, plural: { uk: { few: 'секції', many: 'секцій', frac: 'секції' }, en: { other: 'sections' }, pl: { few: 'sekcje', many: 'sekcji', frac: 'sekcji' } } },
+    { key: 'квадратний метр', forms: { uk: 'квадратний метр', en: 'square meter', pl: 'metr kwadratowy' }, plural: { uk: { few: 'квадратні метри', many: 'квадратних метрів', frac: 'квадратного метра' }, en: { other: 'square meters' }, pl: { few: 'metry kwadratowe', many: 'metrów kwadratowych', frac: 'metra kwadratowego' } } },
+    { key: 'погонний метр', forms: { uk: 'погонний метр', en: 'running meter', pl: 'metr bieżący' }, plural: { uk: { few: 'погонні метри', many: 'погонних метрів', frac: 'погонного метра' }, en: { other: 'running meters' }, pl: { few: 'metry bieżące', many: 'metrów bieżących', frac: 'metra bieżącego' } } }
   ];
   const UNIT_CHIPS = ['метр', 'штука', 'точка', 'комплект'];
 
@@ -597,6 +597,27 @@
     const info = findUnit(unit);
     return info ? info.forms[current] : String(unit == null ? '' : unit);
   }
+  function unitQtyLabel(unit, qtyMilli) {
+    const info = findUnit(unit);
+    if (!info) return String(unit == null ? '' : unit);
+    const p = info.plural[current];
+    if (!p) return info.forms[current];
+    const value = Math.abs(Number(qtyMilli) || 0) / 1000;
+    const isInt = Math.abs(value - Math.round(value)) < 1e-9;
+    if (!isInt) return current === 'en' ? p.other : p.frac;
+    const n = Math.round(value);
+    if (current === 'en') return n === 1 ? info.forms.en : p.other;
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (current === 'pl') {
+      if (n === 1) return info.forms.pl;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return p.few;
+      return p.many;
+    }
+    if (mod10 === 1 && mod100 !== 11) return info.forms.uk;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return p.few;
+    return p.many;
+  }
   function unitKey(unit) {
     const info = findUnit(unit);
     return info ? info.key : String(unit == null ? '' : unit).trim();
@@ -758,6 +779,7 @@
     typeName: typeName,
     canonicalTypeName: canonicalTypeName,
     unitLabel: unitLabel,
+    unitQtyLabel: unitQtyLabel,
     unitKey: unitKey,
     canonicalUnit: canonicalUnit,
     unitSuggestions: unitSuggestions,
