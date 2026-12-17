@@ -1,0 +1,401 @@
+/* Screens for the work log: Sites, Settings and the form sheets.
+   app.js passes its shared helpers and state in ctx on every call. */
+(() => {
+  'use strict';
+
+  let C = null;
+
+  /* =========================================================
+     Sites screen
+     ========================================================= */
+
+  function renderSites(ctx) {
+    C = ctx;
+    const { state, findSiteGroup } = C;
+    if (state.siteView === 'detail' && state.siteDetailKey) {
+      const group = findSiteGroup(state.siteDetailKey, state.entries);
+      if (group) return renderSiteDetail(group);
+    }
+    return renderSitesList();
+  }
+
+  function renderSitesList() {
+    const { t, esc, icon, state, currentPeriodEntries, getSiteGroups, totalCostGr, periodTitle, renderPeriodToolbar, formatMoney, sitesCountLabel } = C;
+    const head = `
+      <section class="page-head">
+        <h2>${esc(t('sites.title'))}</h2>
+        <p>${esc(t('sites.desc'))}</p>
+      </section>`;
+    const rawPeriodEntries = currentPeriodEntries();
+    const groups = getSiteGroups(rawPeriodEntries);
+    const savedGroups = groups.filter((group) => group.saved);
+    const otherGroups = groups.filter((group) => !group.saved);
+    const totalGr = totalCostGr(rawPeriodEntries);
+    const isMonth = state.mode === 'month';
+    const title = periodTitle();
+    const toolbar = renderPeriodToolbar();
+
+    const summary = `
+      <article class="summary-card sites-summary-card" aria-labelledby="sites-period-title">
+        <div class="summary-orbit" aria-hidden="true"></div>
+        <div class="period-nav">
+          <button type="button" class="period-arrow" data-action="prev-period" aria-label="${esc(isMonth ? t('home.prevMonth') : t('home.prevYear'))}">${icon('chevronLeft')}</button>
+          <div class="period-heading">
+            <span class="period-kicker">${esc(isMonth ? t('home.month') : t('home.year'))}</span>
+            <h2 id="sites-period-title">${esc(title)}</h2>
+          </div>
+          <button type="button" class="period-arrow" data-action="next-period" aria-label="${esc(isMonth ? t('home.nextMonth') : t('home.nextYear'))}">${icon('chevronRight')}</button>
+        </div>
+        <p class="summary-label">${esc(t('sites.summaryLabel'))}</p>
+        <p class="summary-total">${formatMoney(totalGr)}</p>
+        <div class="summary-stats">
+          <div class="stat-box"><span>${esc(t('sites.mySites'))}</span><strong>${state.sites.length}</strong></div>
+          <div class="stat-box"><span>${esc(t('home.jobs'))}</span><strong>${rawPeriodEntries.length}</strong></div>
+        </div>
+      </article>`;
+
+    const hasList = savedGroups.length || otherGroups.length;
+    const emptySites = !savedGroups.length ? `
+      <div class="empty-card">
+        <div class="empty-icon">${icon('pin')}</div>
+        <h3>${esc(t('sites.emptyTitle'))}</h3>
+        <p>${esc(t('sites.emptyText'))}</p>
+      </div>` : '';
+
+    const listHtml = hasList ? `
+      <section aria-labelledby="sites-list-title">
+        <div class="section-head">
+          <h2 id="sites-list-title">${esc(t('sites.listTitle'))}</h2>
+          <span class="count-pill">${esc(sitesCountLabel(state.sites.length))}</span>
+        </div>
+        <div class="site-list">${savedGroups.concat(otherGroups).map(renderSiteCard).join('')}</div>
+        <p class="form-note sites-note">${icon('info')}<span>${esc(t('sites.note'))}</span></p>
+      </section>` : '';
+
+    return `
+      ${head}
+      <button type="button" class="btn btn-primary btn-block sites-add-btn" data-action="open-site-form">${icon('plus')} ${esc(t('sites.add'))}</button>
+      ${toolbar}
+      ${summary}
+      ${emptySites}
+      ${listHtml}`;
+  }
+
+  function renderSiteCard(group) {
+    const { t, esc, icon, entriesCountLabel, typesCountLabel, formatMoney } = C;
+    const hasEntries = group.entries.length > 0;
+    const meta = hasEntries
+      ? `${entriesCountLabel(group.entries.length)} · ${typesCountLabel(group.workGroups.length)}`
+      : t('sites.noEntriesPeriod');
+    const tag = group.deleted ? `<span class="site-deleted-tag">${esc(t('sites.deletedTag'))}</span>` : '';
+    const classes = ['site-card'];
+    if (!hasEntries) classes.push('is-empty');
+    if (!group.saved) classes.push('is-other');
+    const aria = `${group.name}: ${meta}, ${formatMoney(group.totalGr)}`;
+    return `
+      <button type="button" class="${classes.join(' ')}" data-action="open-site" data-key="${esc(group.key)}" aria-label="${esc(aria)}">
+        <span class="site-card-icon" aria-hidden="true">${icon('pin')}</span>
+        <span class="site-card-main">
+          <span class="site-card-name">${esc(group.name)}${tag}</span>
+          <span class="site-card-meta">${esc(meta)}</span>
+        </span>
+        <span class="site-card-side">
+          <strong>${formatMoney(group.totalGr)}</strong>
+          ${icon('chevronRight', 'month-chevron')}
+        </span>
+      </button>`;
+  }
+
+  function renderSiteDetail(group) {
+    const { state, currentPeriodEntries, entrySiteFilterKey, buildGroups, totalCostGr, periodTitle, renderPeriodToolbar, t, esc, icon, formatMoney, renderSummaryRow, entriesCountLabel, renderEntriesByDate } = C;
+    const isMonth = state.mode === 'month';
+    const entries = currentPeriodEntries().filter((entry) => entrySiteFilterKey(entry) === group.key);
+    const groups = buildGroups(entries);
+    const totalGr = totalCostGr(entries);
+    const title = periodTitle();
+    const toolbar = renderPeriodToolbar();
+    const siteId = group.site ? group.site.id : '';
+    const tag = group.deleted ? `<span class="site-deleted-tag">${esc(t('sites.deletedTag'))}</span>` : '';
+    const actions = group.saved ? `
+      <div class="site-detail-actions">
+        <button type="button" class="btn btn-primary btn-small" data-action="add-work-for-site" data-id="${esc(siteId)}">${icon('plus')} ${esc(t('sites.addWorkHere'))}</button>
+        <button type="button" class="btn btn-ghost btn-small" data-action="open-site-form" data-id="${esc(siteId)}" aria-label="${esc(t('sites.editAria', { name: group.name }))}">${icon('edit')} ${esc(t('common.edit'))}</button>
+        <button type="button" class="icon-btn danger-ghost" data-action="ask-delete-site" data-id="${esc(siteId)}" aria-label="${esc(t('sites.deleteAria', { name: group.name }))}">${icon('trash')}</button>
+      </div>` : '';
+
+    const summary = `
+      <article class="summary-card sites-summary-card" aria-labelledby="site-period-title">
+        <div class="summary-orbit" aria-hidden="true"></div>
+        <div class="period-nav">
+          <button type="button" class="period-arrow" data-action="prev-period" aria-label="${esc(isMonth ? t('home.prevMonth') : t('home.prevYear'))}">${icon('chevronLeft')}</button>
+          <div class="period-heading">
+            <span class="period-kicker">${esc(isMonth ? t('home.month') : t('home.year'))}</span>
+            <h2 id="site-period-title">${esc(title)}</h2>
+          </div>
+          <button type="button" class="period-arrow" data-action="next-period" aria-label="${esc(isMonth ? t('home.nextMonth') : t('home.nextYear'))}">${icon('chevronRight')}</button>
+        </div>
+        <p class="summary-label">${esc(t('sites.summaryLabel'))}</p>
+        <p class="summary-total">${formatMoney(totalGr)}</p>
+        <div class="summary-stats">
+          <div class="stat-box"><span>${esc(t('home.jobs'))}</span><strong>${entries.length}</strong></div>
+          <div class="stat-box"><span>${esc(t('home.workTypes'))}</span><strong>${groups.length}</strong></div>
+        </div>
+        <div class="breakdown">
+          <div class="breakdown-head"><span>${esc(t('home.done'))}</span><span>${esc(t('home.amount'))}</span></div>
+          ${groups.length
+            ? groups.map(renderSummaryRow).join('')
+            : `<p class="breakdown-empty">${esc(t('sites.emptyPeriodTitle'))}</p>`}
+        </div>
+      </article>`;
+
+    const entriesSection = entries.length
+      ? `<section aria-labelledby="site-entries-title">
+           <div class="section-head">
+             <h2 id="site-entries-title">${esc(t('sites.entriesTitle'))}</h2>
+             <span class="count-pill">${esc(entriesCountLabel(entries.length))}</span>
+           </div>
+           ${renderEntriesByDate(entries, { hideSite: true })}
+         </section>`
+      : `<div class="empty-card">
+           <div class="empty-icon">${icon('pin')}</div>
+           <h3>${esc(t('sites.emptyPeriodTitle'))}</h3>
+           <p>${esc(t('sites.emptyPeriodText'))}</p>
+           ${group.saved ? `<button type="button" class="btn btn-primary" data-action="add-work-for-site" data-id="${esc(siteId)}">${icon('plus')} ${esc(t('sites.addWorkHere'))}</button>` : ''}
+         </div>`;
+
+    return `
+      <button type="button" class="back-link" data-action="sites-back">${icon('chevronLeft')} ${esc(t('sites.back'))}</button>
+      <section class="site-detail-head">
+        <div class="site-detail-icon" aria-hidden="true">${icon('pin')}</div>
+        <div class="site-detail-main">
+          <span class="sheet-kicker">${esc(t('field.site'))}</span>
+          <h2>${esc(group.name)}</h2>
+          ${tag ? `<p class="site-detail-sub">${tag}</p>` : ''}
+        </div>
+      </section>
+      ${actions}
+      ${toolbar}
+      ${summary}
+      ${entriesSection}`;
+  }
+
+  /* =========================================================
+     Settings screen
+     ========================================================= */
+
+  function renderSettings(ctx) {
+    C = ctx;
+    const { state, t, esc, icon, I18n } = C;
+    const current = state.worklog;
+    const presetButtons = I18n.worklogPresets().map((id) => {
+      const active = !state.customOpen && current.preset === id;
+      return `
+        <button type="button" class="lang-option worklog-option${active ? ' is-active' : ''}" data-action="pick-worklog" data-preset="${esc(id)}" aria-pressed="${active}">
+          <span class="worklog-option-label">${esc(t('worklog.' + id))}</span>
+          <span class="lang-option-check" aria-hidden="true">✓</span>
+        </button>`;
+    }).join('');
+
+    const customActive = state.customOpen;
+    const customEditor = customActive
+      ? `<form id="worklog-form" class="worklog-custom" novalidate>
+          <label class="worklog-custom-label" for="worklog-custom">${esc(t('settings.customLabel'))}</label>
+          <input type="text" id="worklog-custom" name="worklog" maxlength="${I18n.worklogMax}" autocomplete="off" enterkeyhint="done" placeholder="${esc(t('settings.customPlaceholder'))}" value="${esc(state.worklogDraft)}" aria-describedby="worklog-custom-hint"${state.worklogError ? ' aria-invalid="true"' : ''}>
+          <p class="hint" id="worklog-custom-hint">${esc(t('settings.customHint'))}</p>
+          <p class="field-error" id="err-worklog-custom" role="alert"${state.worklogError ? '' : ' hidden'}>${esc(state.worklogError)}</p>
+          <button type="submit" class="btn btn-primary">${esc(t('settings.customApply'))}</button>
+        </form>`
+      : '';
+
+    const langButtons = I18n.supported().map((lang) => {
+      const active = lang === I18n.getLang();
+      return `
+        <button type="button" class="lang-option${active ? ' is-active' : ''}" data-action="pick-lang" data-lang="${esc(lang)}" lang="${esc(lang)}" aria-pressed="${active}">
+          <span>${esc(I18n.languageName(lang))}</span>
+          <span class="lang-option-check" aria-hidden="true">✓</span>
+        </button>`;
+    }).join('');
+
+    return `
+      <section class="page-head">
+        <h2>${esc(t('settings.title'))}</h2>
+        <p>${esc(t('settings.desc'))}</p>
+      </section>
+      <div class="settings-list">
+        <section class="settings-card" aria-labelledby="settings-name-title">
+          <div class="settings-card-head">
+            <span class="settings-card-icon" aria-hidden="true">${icon('user')}</span>
+            <div>
+              <h3 class="settings-card-title" id="settings-name-title">${esc(t('settings.nameTitle'))}</h3>
+              <p class="settings-card-desc">${esc(t('settings.nameDesc'))}</p>
+            </div>
+          </div>
+          <div class="worklog-preview" aria-live="polite">
+            <span class="worklog-preview-kicker">${esc(t('brand.kicker'))}</span>
+            <strong class="worklog-preview-name">${esc(I18n.worklogName())}</strong>
+          </div>
+          <p class="settings-group-label">${esc(t('settings.professionLabel'))}</p>
+          <div class="option-list" role="group" aria-label="${esc(t('settings.professionLabel'))}">
+            ${presetButtons}
+            <button type="button" class="lang-option worklog-option worklog-custom-option${customActive ? ' is-active' : ''}" data-action="pick-worklog-custom" aria-pressed="${customActive}">
+              <span class="worklog-option-label">${esc(t('settings.customLabel'))}</span>
+              <span class="lang-option-check" aria-hidden="true">✓</span>
+            </button>
+            ${customEditor}
+          </div>
+          <p class="form-note settings-note">${icon('info')}<span>${esc(t('settings.homeIconNote'))}</span></p>
+        </section>
+
+        <section class="settings-card" aria-labelledby="settings-lang-title">
+          <div class="settings-card-head">
+            <span class="settings-card-icon" aria-hidden="true">${icon('globe')}</span>
+            <div>
+              <h3 class="settings-card-title" id="settings-lang-title">${esc(t('lang.kicker'))}</h3>
+              <p class="settings-card-desc">${esc(t('settings.langDesc'))}</p>
+            </div>
+          </div>
+          <div class="lang-list">${langButtons}</div>
+        </section>
+
+        <section class="settings-card" aria-labelledby="settings-data-title">
+          <div class="settings-card-head">
+            <span class="settings-card-icon" aria-hidden="true">${icon('backup')}</span>
+            <div>
+              <h3 class="settings-card-title" id="settings-data-title">${esc(t('data.button'))}</h3>
+              <p class="settings-card-desc">${esc(t('settings.dataDesc'))}</p>
+            </div>
+          </div>
+          <button type="button" class="settings-row-btn" data-action="open-data">
+            <span class="settings-row-icon" aria-hidden="true">${icon('backup')}</span>
+            <span class="settings-row-main">
+              <strong>${esc(t('settings.dataRow'))}</strong>
+              <span>${esc(t('settings.dataRowDesc'))}</span>
+            </span>
+            ${icon('chevronRight', 'month-chevron')}
+          </button>
+        </section>
+      </div>`;
+  }
+
+  function renderTypeFormModal(ctx, editId) {
+    C = ctx;
+    const { state, I18n, t, esc, icon, formatPriceInput } = C;
+    const editing = editId ? state.workTypes.find((item) => item.id === editId) : null;
+    const nameValue = editing ? I18n.typeName(editing) : '';
+    const unitValue = editing ? I18n.unitLabel(editing.unit) : '';
+    const priceValue = editing ? formatPriceInput(editing.priceGr) : '';
+    const activeUnit = I18n.unitKey(unitValue);
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal"></div>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <form id="type-form" novalidate>
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="sheet-head">
+            <div>
+              <span class="sheet-kicker">${esc(editing ? t('common.edit') : t('modal.new'))}</span>
+              <h2 id="modal-title">${esc(editing ? t('modal.editTypeTitle') : t('modal.newTypeTitle'))}</h2>
+            </div>
+            <button type="button" class="icon-btn" data-action="close-modal" aria-label="${esc(t('modal.close'))}">${icon('close')}</button>
+          </div>
+
+          <input type="hidden" name="typeId" value="${editing ? esc(editing.id) : ''}">
+
+          <div class="field">
+            <label for="type-name">${esc(t('field.workName'))}</label>
+            <input type="text" id="type-name" name="name" maxlength="60" autocomplete="off" placeholder="${esc(t('type.namePlaceholder'))}" value="${esc(nameValue)}" required>
+            <p class="field-error" id="err-type-name" role="alert" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="type-unit">${esc(t('field.unit'))}</label>
+            <input type="text" id="type-unit" name="unit" maxlength="24" autocomplete="off" list="unit-list" placeholder="${esc(t('type.unitPlaceholder'))}" value="${esc(unitValue)}" required>
+            <datalist id="unit-list">
+              ${I18n.unitSuggestions().map((unit) => `<option value="${esc(unit)}"></option>`).join('')}
+            </datalist>
+            <div class="chip-row" role="group" aria-label="${esc(t('unit.popular'))}">
+              ${I18n.unitChips().map((key) => `<button type="button" class="chip${activeUnit === key ? ' is-active' : ''}" data-action="pick-unit" data-unit="${esc(key)}">${esc(I18n.unitLabel(key))}</button>`).join('')}
+            </div>
+            <p class="field-error" id="err-type-unit" role="alert" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="type-price">${esc(t('field.pricePerUnit'))}</label>
+            <div class="input-affix">
+              <input type="text" id="type-price" name="price" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00" value="${esc(priceValue)}" required>
+              <span aria-hidden="true">zł</span>
+            </div>
+            <p class="hint">${esc(t('type.priceHint'))}</p>
+            <p class="field-error" id="err-type-price" role="alert" hidden></p>
+          </div>
+
+          ${editing ? `<p class="form-note">${icon('info')}<span>${esc(t('modal.editNote'))}</span></p>` : ''}
+
+          <div class="sheet-actions">
+            <button type="button" class="btn btn-secondary" data-action="close-modal">${esc(t('common.cancel'))}</button>
+            <button type="submit" class="btn btn-primary">${esc(t('common.save'))}</button>
+          </div>
+        </form>
+      </div>`;
+  }
+
+  function renderSiteFormModal(ctx, editId) {
+    C = ctx;
+    const { siteById, t, esc, icon } = C;
+    const editing = editId ? siteById(editId) : null;
+    const nameValue = editing ? editing.name : '';
+    return `
+      <div class="modal-backdrop" data-action="close-modal"></div>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <form id="site-form" novalidate>
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="sheet-head">
+            <div>
+              <span class="sheet-kicker">${esc(editing ? t('common.edit') : t('modal.new'))}</span>
+              <h2 id="modal-title">${esc(editing ? t('modal.editSiteTitle') : t('modal.newSiteTitle'))}</h2>
+            </div>
+            <button type="button" class="icon-btn" data-action="close-modal" aria-label="${esc(t('modal.close'))}">${icon('close')}</button>
+          </div>
+
+          <input type="hidden" name="siteId" value="${editing ? esc(editing.id) : ''}">
+
+          <div class="field">
+            <label for="site-name">${esc(t('field.siteName'))}</label>
+            <input type="text" id="site-name" name="name" maxlength="80" autocomplete="off" placeholder="${esc(t('site.namePlaceholder'))}" value="${esc(nameValue)}" required>
+            <p class="field-error" id="err-site-name" role="alert" hidden></p>
+          </div>
+
+          ${editing ? `<p class="form-note">${icon('info')}<span>${esc(t('modal.editSiteNote'))}</span></p>` : ''}
+
+          <div class="sheet-actions">
+            <button type="button" class="btn btn-secondary" data-action="close-modal">${esc(t('common.cancel'))}</button>
+            <button type="submit" class="btn btn-primary">${esc(t('common.save'))}</button>
+          </div>
+        </form>
+      </div>`;
+  }
+
+  function renderConfirmModal(ctx, { title, text, confirmLabel, action, id }) {
+    C = ctx;
+    const { t, esc, icon } = C;
+    return `
+      <div class="modal-backdrop" data-action="close-modal"></div>
+      <div class="sheet sheet-confirm" role="alertdialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
+        <div class="confirm-icon" aria-hidden="true">${icon('trash')}</div>
+        <h2 id="modal-title">${esc(title)}</h2>
+        <p class="confirm-text" id="modal-desc">${text}</p>
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-secondary" data-action="close-modal">${esc(t('common.cancel'))}</button>
+          <button type="button" class="btn btn-danger" data-action="${esc(action)}" data-id="${esc(id)}">${esc(confirmLabel)}</button>
+        </div>
+      </div>`;
+  }
+
+  window.SantehnikScreens = {
+    renderSites,
+    renderSettings,
+    renderTypeFormModal,
+    renderSiteFormModal,
+    renderConfirmModal
+  };
+})();
