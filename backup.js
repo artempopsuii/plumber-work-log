@@ -1,4 +1,4 @@
-/* Backup and transfer for the plumber work log.
+/* Backup and transfer for the work log.
    The file is made and read only on the phone. Nothing goes to a server. */
 (() => {
   'use strict';
@@ -8,7 +8,7 @@
 
   const STORAGE_KEY = 'santehnik.v1';
   const BACKUP_APP = 'santehnik-work-log';
-  const BACKUP_VERSION = 2;
+  const BACKUP_VERSION = 3;
   const RESTORE_FILE_ID = 'restore-file';
 
   const pad2 = (n) => String(n).padStart(2, '0');
@@ -99,12 +99,13 @@
           return {
             workTypes: parsed.workTypes.map(normalizeType).filter(Boolean),
             entries: parsed.entries.map(normalizeEntry).filter(Boolean),
-            sites: Array.isArray(parsed.sites) ? parsed.sites.map(normalizeSite).filter(Boolean) : []
+            sites: Array.isArray(parsed.sites) ? parsed.sites.map(normalizeSite).filter(Boolean) : [],
+            worklog: I18n.normalizeWorklog(parsed.worklog)
           };
         }
       } catch (error) { /* fall through to empty data */ }
     }
-    return { workTypes: [], entries: [], sites: [] };
+    return { workTypes: [], entries: [], sites: [], worklog: I18n.normalizeWorklog(null) };
   }
 
   function backupFileName() {
@@ -112,10 +113,16 @@
   }
 
   function buildBackup(data) {
+    const worklog = I18n.normalizeWorklog(data.worklog);
     return {
       app: BACKUP_APP,
       version: BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
+      lang: I18n.getLang(),
+      worklog: {
+        preset: worklog.preset,
+        custom: worklog.custom
+      },
       workTypes: data.workTypes.map((type) => ({
         id: type.id,
         name: type.name,
@@ -192,7 +199,7 @@
       return { ok: false, error: t('data.errNotBackupFile') };
     }
     if (!parsed || typeof parsed !== 'object' || parsed.app !== BACKUP_APP || !Array.isArray(parsed.workTypes) || !Array.isArray(parsed.entries)) {
-      return { ok: false, error: t('data.errNotAppBackup') };
+      return { ok: false, error: t('data.errNotAppBackup', { name: I18n.worklogName() }) };
     }
     if (Number(parsed.version) > BACKUP_VERSION) {
       return { ok: false, error: t('data.errNewerVersion') };
@@ -237,12 +244,21 @@
     }
 
     const exportedAt = typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '';
-    return { ok: true, workTypes: workTypes, entries: entries, sites: sites, exportedAt: exportedAt };
+    // Old backups have no work-log name or language: keep the ones on this phone.
+    const worklog = parsed.worklog ? I18n.normalizeWorklog(parsed.worklog) : null;
+    const lang = parsed.lang && I18n.supported().includes(parsed.lang) ? parsed.lang : null;
+    return { ok: true, workTypes: workTypes, entries: entries, sites: sites, exportedAt: exportedAt, worklog: worklog, lang: lang };
   }
 
-  function writeData(workTypes, entries, sites) {
+  function writeData(workTypes, entries, sites, worklog) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, workTypes: workTypes, entries: entries, sites: sites }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        version: 3,
+        workTypes: workTypes,
+        entries: entries,
+        sites: sites,
+        worklog: I18n.normalizeWorklog(worklog)
+      }));
       return true;
     } catch (error) {
       return false;
@@ -334,6 +350,10 @@
           '<div class="data-stat"><strong>' + parsed.entries.length + '</strong><span>' + esc(t('data.entriesStat')) + '</span></div>' +
         '</div>' +
         '<p class="data-backup-date">' + esc(t('data.backupDate', { date: I18n.formatBackupDate(parsed.exportedAt) })) + '</p>' +
+        (parsed.worklog && parsed.lang ? '<p class="data-backup-date">' + esc(t('data.restoreSettings', {
+          name: I18n.worklogName(parsed.worklog),
+          language: I18n.languageName(parsed.lang)
+        })) + '</p>' : '') +
         '<p class="confirm-text" id="backup-desc">' + esc(t('data.restoreDesc', {
           fileName: fileName || t('data.noName'),
           types: typesLabel(data.workTypes.length),
@@ -387,14 +407,17 @@
   function confirmRestore() {
     const parsed = pendingRestore || (activeSheet && activeSheet.type === 'restore' ? activeSheet.parsed : null);
     if (!parsed) return;
-    const saved = writeData(parsed.workTypes.map((t) => ({ ...t })), parsed.entries.map((e) => ({ ...e })), parsed.sites.map((s) => ({ ...s })));
+    const current = readData();
+    const worklog = parsed.worklog || current.worklog;
+    const saved = writeData(parsed.workTypes.map((t) => ({ ...t })), parsed.entries.map((e) => ({ ...e })), parsed.sites.map((s) => ({ ...s })), worklog);
     pendingRestore = null;
     closeSheet();
     if (!saved) {
       showToast(t('err.saveFailed'), true);
       return;
     }
-    // Reload so the whole app shows the imported data with the saved prices.
+    if (parsed.lang) I18n.setLang(parsed.lang);
+    // Reload so the whole app shows the imported data with the saved prices, name and language.
     location.reload();
   }
 
@@ -408,40 +431,19 @@
       else if (action === 'confirm') confirmRestore();
       return;
     }
-    if (event.target.closest && event.target.closest('#backup-open-btn')) {
-      openDataSheet();
-    }
   });
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && sheetNodes.length) closeSheet();
   });
 
-  function updateButtonLabel() {
-    const btn = document.getElementById('backup-open-btn');
-    if (btn) btn.textContent = t('data.button');
-  }
-
-  function mountButton() {
-    const topbar = document.querySelector('.topbar');
-    if (!topbar || document.getElementById('backup-open-btn')) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'backup-open-btn';
-    btn.className = 'topbar-btn';
-    btn.textContent = t('data.button');
-    topbar.appendChild(btn);
-  }
-
   window.addEventListener('santehnik:langchange', () => {
-    updateButtonLabel();
     if (activeSheet && activeSheet.type === 'data') openDataSheet();
     else if (activeSheet && activeSheet.type === 'restore') openRestoreConfirm(activeSheet.parsed, activeSheet.fileName);
   });
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountButton);
-  } else {
-    mountButton();
-  }
+  // The Settings screen opens the data sheet with this function.
+  window.SantehnikBackup = {
+    openDataSheet: openDataSheet
+  };
 })();
