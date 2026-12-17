@@ -1317,18 +1317,19 @@ select:focus-visible {
 }
 
 .site-detail-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   margin: 0 0 14px;
 }
 
 .site-detail-actions .btn-primary {
-  flex: 1 1 auto;
+  grid-column: 1 / -1;
 }
 
 .site-detail-actions .icon-btn {
+  justify-self: end;
   border: 1px solid var(--line);
   background: var(--surface-2);
 }
@@ -1762,6 +1763,12 @@ body.modal-open {
 
   .nav-icon {
     width: 44px;
+  }
+
+  .nav-label {
+    font-size: 10px;
+    letter-spacing: -.15px;
+    white-space: nowrap;
   }
 }
 
