@@ -1,5 +1,5 @@
-/* Offline cache for the plumber work log. Bump CACHE when app files change. */
-const CACHE = 'santehnik-v12';
+/* Offline cache for the work log. Bump CACHE when app files change. */
+const CACHE = 'santehnik-v13';
 const ASSETS = [
   './',
   './styles.css',
