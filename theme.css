@@ -16,12 +16,12 @@
   justify-content: center;
   gap: 8px;
   min-height: 98px;
-  padding: 12px 6px 10px;
+  padding: 12px 4px 10px;
   border: 1.5px solid var(--line);
   border-radius: 18px;
   background: var(--surface-2);
   color: var(--ink-2);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.2;
   text-align: center;
@@ -50,13 +50,15 @@
 }
 
 .theme-tile-label {
+  max-width: 100%;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .theme-tile-check {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  top: 6px;
+  right: 6px;
   display: grid;
   place-items: center;
   width: 18px;
@@ -103,8 +105,8 @@
   .theme-tile {
     min-height: 92px;
     gap: 6px;
-    padding: 10px 4px 9px;
-    font-size: 12.5px;
+    padding: 10px 3px 9px;
+    font-size: 12px;
   }
 
   .theme-tile-icon {
