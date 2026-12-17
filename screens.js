@@ -183,6 +183,16 @@
      Settings screen
      ========================================================= */
 
+  const THEME_ICONS = {
+    light: '<circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.2M12 19.2v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.6 12h2.2M19.2 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/>',
+    dark: '<path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.4 8.4 0 1 0 10.4 10.4Z"/>',
+    auto: '<circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4Z" fill="currentColor" stroke="none"/>'
+  };
+
+  function themeIcon(name) {
+    return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${THEME_ICONS[name] || ''}</svg>`;
+  }
+
   function renderSettings(ctx) {
     C = ctx;
     const { state, t, esc, icon, I18n } = C;
@@ -216,6 +226,17 @@
         </button>`;
     }).join('');
 
+    const themeNow = window.SantehnikTheme ? window.SantehnikTheme.get() : 'light';
+    const themeTiles = ['light', 'dark', 'auto'].map((id) => {
+      const active = themeNow === id;
+      return `
+        <button type="button" class="theme-tile${active ? ' is-active' : ''}" data-action="pick-theme" data-theme="${id}" aria-pressed="${active}">
+          <span class="theme-tile-check" aria-hidden="true">✓</span>
+          <span class="theme-tile-icon" aria-hidden="true">${themeIcon(id)}</span>
+          <span class="theme-tile-label">${esc(t('theme.' + id))}</span>
+        </button>`;
+    }).join('');
+
     return `
       <section class="page-head">
         <h2>${esc(t('settings.title'))}</h2>
@@ -244,6 +265,17 @@
             ${customEditor}
           </div>
           <p class="form-note settings-note">${icon('info')}<span>${esc(t('settings.homeIconNote'))}</span></p>
+        </section>
+
+        <section class="settings-card" aria-labelledby="settings-theme-title">
+          <div class="settings-card-head">
+            <span class="settings-card-icon" aria-hidden="true">${themeIcon('auto')}</span>
+            <div>
+              <h3 class="settings-card-title" id="settings-theme-title">${esc(t('theme.title'))}</h3>
+              <p class="settings-card-desc">${esc(t('settings.themeDesc'))}</p>
+            </div>
+          </div>
+          <div class="theme-tiles" role="group" aria-label="${esc(t('theme.title'))}">${themeTiles}</div>
         </section>
 
         <section class="settings-card" aria-labelledby="settings-lang-title">
