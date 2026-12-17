@@ -11,7 +11,7 @@
   const STORAGE_KEY = 'santehnik.v1';
   const MONEY_LOCALE = 'pl-PL';
   const TYPE_COLORS = [
-    '#5B9BFF', '#FFB454', '#4FD1B5', '#B794F6', '#F68BC2', '#4CC9E8', '#FF9A6B', '#A8B6CC'
+    '#5B9BFF', '#FFB454', '#4FD1B5', '#B794F6', '#F68BC2', '#D1E8FF', '#FF9A6B', '#A8B6CC'
   ];
 
   // Ready examples. Prices are only a starting point: Artem can edit or delete them.
@@ -438,7 +438,7 @@
         <span class="type-dot" style="--dot:${colorForType(group.typeId)}" aria-hidden="true"></span>
         <div class="breakdown-info">
           <span class="breakdown-name">${esc(group.name)}</span>
-          <span class="breakdown-qty">${formatQty(group.qtyMilli)} ${esc(I18n.unitLabel(group.unit))}</span>
+          <span class="breakdown-qty">${formatQty(group.qtyMilli)} ${esc(I18n.unitQtyLabel(group.unit, group.qtyMilli))}</span>
         </div>
         <span class="breakdown-cost">${formatMoney(group.costGr)}</span>
       </div>`;
@@ -477,7 +477,7 @@
 
   function renderEntryCard(entry) {
     const name = entryDisplayName(entry);
-    const unit = I18n.unitLabel(entry.unit);
+    const unit = I18n.unitQtyLabel(entry.unit, entry.qtyMilli);
     const costGr = costGrFor(entry.qtyMilli, entry.priceGr);
     return `
       <article class="entry-card" style="--dot:${colorForType(entry.typeId)}">
@@ -557,13 +557,16 @@
 
     const preview = getAddPreview();
     const unitHtml = preview.type ? esc(I18n.unitLabel(preview.type.unit)) : esc(t('add.defaultUnit'));
+    const qtyUnitHtml = preview.type
+      ? esc(preview.qtyMilli ? I18n.unitQtyLabel(preview.type.unit, preview.qtyMilli) : I18n.unitLabel(preview.type.unit))
+      : esc(t('add.defaultUnit'));
     const hintText = preview.type
       ? t('add.price', { price: formatMoney(preview.type.priceGr), unit: unitHtml })
       : esc(t('add.chooseTypeFirst'));
     const formulaText = !preview.type
       ? esc(t('add.chooseTypeFromList'))
       : (preview.qtyMilli
-        ? `${formatQty(preview.qtyMilli)} ${unitHtml} × ${formatMoney(preview.type.priceGr)}`
+        ? `${formatQty(preview.qtyMilli)} ${qtyUnitHtml} × ${formatMoney(preview.type.priceGr)}`
         : esc(t('add.enterQty')));
 
     const options = [
@@ -591,7 +594,7 @@
           <label for="add-qty">${esc(t('field.quantity'))}</label>
           <div class="qty-wrap">
             <input type="text" id="add-qty" name="qty" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0" value="${esc(state.add.qty)}" aria-describedby="add-qty-help">
-            <span class="qty-unit" id="add-unit" aria-hidden="true">${unitHtml}</span>
+            <span class="qty-unit" id="add-unit" aria-hidden="true">${qtyUnitHtml}</span>
           </div>
           <p class="hint" id="add-qty-help">${esc(t('add.qtyHelp'))}</p>
           <p class="field-error" id="err-add-qty" role="alert" hidden></p>
@@ -622,11 +625,13 @@
     hint.textContent = preview.type
       ? t('add.price', { price: formatMoney(preview.type.priceGr), unit: I18n.unitLabel(preview.type.unit) })
       : t('add.chooseTypeFirst');
-    unit.textContent = preview.type ? I18n.unitLabel(preview.type.unit) : t('add.defaultUnit');
+    unit.textContent = preview.type
+      ? (preview.qtyMilli ? I18n.unitQtyLabel(preview.type.unit, preview.qtyMilli) : I18n.unitLabel(preview.type.unit))
+      : t('add.defaultUnit');
     formula.textContent = !preview.type
       ? t('add.chooseTypeFromList')
       : (preview.qtyMilli
-        ? `${formatQty(preview.qtyMilli)} ${I18n.unitLabel(preview.type.unit)} × ${formatMoney(preview.type.priceGr)}`
+        ? `${formatQty(preview.qtyMilli)} ${I18n.unitQtyLabel(preview.type.unit, preview.qtyMilli)} × ${formatMoney(preview.type.priceGr)}`
         : t('add.enterQty'));
     total.textContent = formatMoney(preview.costGr);
   }
@@ -716,7 +721,7 @@
         return;
       }
       const name = entryDisplayName(entry);
-      const unit = I18n.unitLabel(entry.unit);
+      const unit = I18n.unitQtyLabel(entry.unit, entry.qtyMilli);
       const costGr = costGrFor(entry.qtyMilli, entry.priceGr);
       modalRoot.innerHTML = renderConfirmModal({
         title: t('modal.deleteEntryTitle'),
@@ -969,7 +974,7 @@
       showToast(t('add.added', {
         name: I18n.typeName(type),
         qty: formatQty(qtyMilli),
-        unit: I18n.unitLabel(type.unit)
+        unit: I18n.unitQtyLabel(type.unit, qtyMilli)
       }), {
         action: 'show-month',
         label: t('common.show'),
