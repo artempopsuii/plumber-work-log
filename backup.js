@@ -8,7 +8,7 @@
 
   const STORAGE_KEY = 'santehnik.v1';
   const BACKUP_APP = 'santehnik-work-log';
-  const BACKUP_VERSION = 3;
+  const BACKUP_VERSION = 4;
   const RESTORE_FILE_ID = 'restore-file';
 
   const pad2 = (n) => String(n).padStart(2, '0');
@@ -119,6 +119,7 @@
       version: BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
       lang: I18n.getLang(),
+      theme: window.SantehnikTheme ? window.SantehnikTheme.get() : 'light',
       worklog: {
         preset: worklog.preset,
         custom: worklog.custom
@@ -244,16 +245,17 @@
     }
 
     const exportedAt = typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '';
-    // Old backups have no work-log name or language: keep the ones on this phone.
+    // Old backups have no work-log name, language or theme: keep the ones on this phone.
     const worklog = parsed.worklog ? I18n.normalizeWorklog(parsed.worklog) : null;
     const lang = parsed.lang && I18n.supported().includes(parsed.lang) ? parsed.lang : null;
-    return { ok: true, workTypes: workTypes, entries: entries, sites: sites, exportedAt: exportedAt, worklog: worklog, lang: lang };
+    const theme = window.SantehnikTheme && parsed.theme && window.SantehnikTheme.themes().includes(parsed.theme) ? parsed.theme : null;
+    return { ok: true, workTypes: workTypes, entries: entries, sites: sites, exportedAt: exportedAt, worklog: worklog, lang: lang, theme: theme };
   }
 
   function writeData(workTypes, entries, sites, worklog) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 3,
+        version: 4,
         workTypes: workTypes,
         entries: entries,
         sites: sites,
@@ -354,6 +356,7 @@
           name: I18n.worklogName(parsed.worklog),
           language: I18n.languageName(parsed.lang)
         })) + '</p>' : '') +
+        (parsed.theme ? '<p class="data-backup-date">' + esc(t('data.restoreTheme', { theme: t('theme.' + parsed.theme) })) + '</p>' : '') +
         '<p class="confirm-text" id="backup-desc">' + esc(t('data.restoreDesc', {
           fileName: fileName || t('data.noName'),
           types: typesLabel(data.workTypes.length),
@@ -417,7 +420,8 @@
       return;
     }
     if (parsed.lang) I18n.setLang(parsed.lang);
-    // Reload so the whole app shows the imported data with the saved prices, name and language.
+    if (parsed.theme && window.SantehnikTheme) window.SantehnikTheme.set(parsed.theme);
+    // Reload so the whole app shows the imported data with the saved prices, name, language and theme.
     location.reload();
   }
 
