@@ -1,0 +1,221 @@
+/* Motion: tap feedback, sheet drag, and small interface effects. Loaded last. */
+
+html,
+body {
+  overflow-x: clip;
+}
+
+/* ---------- Fast tap feedback ---------- */
+
+.btn,
+.icon-btn,
+.nav-item,
+.seg-btn,
+.today-btn,
+.chip,
+.theme-tile,
+.lang-option,
+.settings-row-btn,
+.month-row,
+.site-card,
+.other-entry,
+.entry-card.is-tappable,
+.back-link,
+.toast-btn,
+.period-arrow,
+.settings-btn {
+  -webkit-tap-highlight-color: transparent;
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 110ms, 150ms, 150ms, 150ms, 150ms, 150ms;
+  transition-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1), ease, ease, ease, ease, ease;
+}
+
+.btn:active,
+.seg-btn:active,
+.today-btn:active,
+.chip:active,
+.lang-option:active,
+.other-entry:active,
+.toast-btn:active {
+  transform: scale(.97);
+}
+
+.icon-btn:active,
+.period-arrow:active {
+  transform: scale(.93);
+}
+
+.nav-item:active {
+  transform: scale(.94);
+}
+
+.theme-tile:active {
+  transform: scale(.96);
+}
+
+.settings-row-btn:active,
+.month-row:active,
+.site-card:active,
+.entry-card.is-tappable:active,
+.back-link:active {
+  transform: scale(.985);
+}
+
+.btn-ghost:active {
+  background: #e9eef5;
+}
+
+.btn-secondary:active {
+  background: #e2e8f0;
+}
+
+.today-btn:active {
+  background: var(--primary-soft);
+}
+
+.seg-btn:active {
+  background: rgba(255, 255, 255, .62);
+}
+
+.toast-btn:active {
+  background: rgba(255, 255, 255, .3);
+}
+
+.back-link:active {
+  opacity: .65;
+}
+
+.nav-item:active .nav-icon {
+  background: var(--primary-soft);
+}
+
+html[data-theme="dark"] .btn-ghost:active,
+html[data-theme="dark"] .btn-secondary:active {
+  background: #2b3a55;
+}
+
+html[data-theme="dark"] .seg-btn:active {
+  background: rgba(110, 163, 255, .14);
+}
+
+/* ---------- Navigation, chips, tiles, checks ---------- */
+
+.nav-item {
+  transition: color 160ms ease, transform 110ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.nav-icon {
+  transition: background-color 180ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.nav-icon .icon {
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.lang-option-check {
+  transform: scale(.55);
+  transition: opacity 150ms ease, transform 190ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.lang-option.is-active .lang-option-check {
+  transform: scale(1);
+}
+
+.theme-tile-check {
+  transition: opacity 160ms ease, transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.theme-tile-icon {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.theme-tile.is-active .theme-tile-icon {
+  transform: scale(1.04);
+}
+
+.chip {
+  transform-origin: center;
+}
+
+/* ---------- Sheets and toasts ---------- */
+
+/* motion.js animates sheets, backdrops and toasts with the Web Animations API. */
+.sheet,
+.modal-backdrop,
+.toast {
+  animation: none !important;
+}
+
+.sheet-handle {
+  touch-action: none;
+}
+
+.sheet.is-dragging {
+  will-change: transform;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.sheet.is-dragging .sheet-handle {
+  background: var(--line-strong);
+}
+
+.motion-ghost-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+}
+
+.motion-clone {
+  pointer-events: none !important;
+}
+
+.motion-toast-ghost {
+  position: fixed;
+  left: 50%;
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  max-width: 520px;
+  padding: 0 14px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active,
+  .icon-btn:active,
+  .nav-item:active,
+  .seg-btn:active,
+  .today-btn:active,
+  .chip:active,
+  .theme-tile:active,
+  .lang-option:active,
+  .settings-row-btn:active,
+  .month-row:active,
+  .site-card:active,
+  .other-entry:active,
+  .entry-card.is-tappable:active,
+  .back-link:active,
+  .toast-btn:active,
+  .period-arrow:active {
+    transform: none !important;
+  }
+
+  .theme-tile.is-active .theme-tile-icon {
+    transform: none;
+  }
+
+  .lang-option-check,
+  .theme-tile-check {
+    transform: none;
+  }
+
+  .sheet-handle {
+    touch-action: auto;
+  }
+}
