@@ -333,7 +333,47 @@ html[data-theme="dark"] .confirm-icon {
   }
 
   html[data-theme="dark"] .lang-option:not(.is-active):hover,
-  html[data-theme="dark"] .settings-row-btn:hover {
+  html[data-theme="dark"] .settings-row-btn:hover,
+  html[data-theme="dark"] .other-entry:hover {
     background: #1f2c42;
   }
+
+  html[data-theme="dark"] .entry-card.is-tappable:hover {
+    background: #1d2a3d;
+  }
+}
+
+/* ---------- Entry comment and entry detail sheet ---------- */
+
+html[data-theme="dark"] .field textarea {
+  border-color: var(--line-strong);
+  background-color: #101b2c;
+  color: var(--ink);
+}
+
+html[data-theme="dark"] .field textarea::placeholder {
+  color: #6f7f96;
+}
+
+html[data-theme="dark"] .field textarea:focus {
+  border-color: var(--primary);
+  background-color: #132036;
+  box-shadow: 0 0 0 4px rgba(110, 163, 255, .18);
+}
+
+html[data-theme="dark"] .entry-card.is-tappable:active,
+html[data-theme="dark"] .other-entry:active {
+  background: #1d2a3d;
+}
+
+html[data-theme="dark"] .entry-comment .icon {
+  color: #7f8ea5;
+}
+
+html[data-theme="dark"] .detail-hero {
+  box-shadow: 0 12px 24px -14px rgba(0, 0, 0, .6);
+}
+
+html[data-theme="dark"] .detail-delete {
+  color: var(--danger);
 }
