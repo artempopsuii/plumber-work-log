@@ -472,7 +472,7 @@
       entriesCountLabel, typesCountLabel, buildGroups, entrySiteFilterKey,
       renderSummaryRow, renderEntriesByDate, formatPriceInput, siteById,
       formatQty, costGrFor, entryDisplayName, entrySiteLabel, formatDateLong,
-      formatDateHeading, colorForType
+      colorForType
     };
   }
 
