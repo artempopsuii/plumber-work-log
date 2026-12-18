@@ -94,7 +94,8 @@
     clipboard: '<rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.6V3.5h6v1.1"/><path d="M9 10h6M9 14h6M9 18h3"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.9-6.2 7.5-6.2s6.7 2.2 7.5 6.2"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/>',
-    backup: '<path d="M12 3v12"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'
+    backup: '<path d="M12 3v12"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+    note: '<path d="M5.5 3.5h9.2L19 7.8v12.7a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1v-16a1 1 0 0 1 1-1Z"/><path d="M14.7 3.5v4.3H19"/><path d="M8 12h8M8 15.5h6"/>'
   };
 
   function icon(name, extraClass = '') {
@@ -208,13 +209,18 @@
       unit,
       siteId: raw.siteId != null ? String(raw.siteId).slice(0, 100) : '',
       siteName: String(raw.siteName ?? '').trim().replace(/\s+/g, ' ').slice(0, 80),
+      comment: normalizeComment(raw.comment),
       createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : 0
     };
   }
 
+  function normalizeComment(raw) {
+    return String(raw ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 500);
+  }
+
   function writeDataRaw(workTypes, entries, sites, worklog) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 3, workTypes, entries, sites, worklog: I18n.normalizeWorklog(worklog) }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 5, workTypes, entries, sites, worklog: I18n.normalizeWorklog(worklog) }));
       return true;
     } catch (error) {
       console.warn('Could not save the data', error);
@@ -277,7 +283,8 @@
       date: localDateString(initialNow),
       typeId: '',
       siteId: '',
-      qty: ''
+      qty: '',
+      comment: ''
     },
     modal: null,
     toast: null
@@ -463,7 +470,9 @@
       findSiteGroup, currentPeriodEntries, getSiteGroups, totalCostGr,
       periodTitle, renderPeriodToolbar, formatMoney, sitesCountLabel,
       entriesCountLabel, typesCountLabel, buildGroups, entrySiteFilterKey,
-      renderSummaryRow, renderEntriesByDate, formatPriceInput, siteById
+      renderSummaryRow, renderEntriesByDate, formatPriceInput, siteById,
+      formatQty, costGrFor, entryDisplayName, entrySiteLabel, formatDateLong,
+      formatDateHeading, colorForType
     };
   }
 
@@ -700,8 +709,11 @@
     const unit = I18n.unitQtyLabel(entry.unit, entry.qtyMilli);
     const costGr = costGrFor(entry.qtyMilli, entry.priceGr);
     const siteName = options.hideSite ? '' : entrySiteLabel(entry);
+    const comment = String(entry.comment || '').trim();
+    const commentPreview = comment.replace(/\s+/g, ' ');
+    const openAria = t('home.openEntryAria', { name, qty: formatQty(entry.qtyMilli), unit });
     return `
-      <article class="entry-card" style="--dot:${colorForType(entry.typeId)}">
+      <article class="entry-card is-tappable" style="--dot:${colorForType(entry.typeId)}" data-action="open-entry" data-id="${esc(entry.id)}" role="button" tabindex="0" aria-label="${esc(openAria)}">
         <span class="entry-bar" aria-hidden="true"></span>
         <div class="entry-body">
           <div class="entry-top">
@@ -709,6 +721,7 @@
             <span class="entry-cost">${formatMoney(costGr)}</span>
           </div>
           ${siteName ? `<div class="entry-site">${icon('pin')}<span>${esc(siteName)}</span></div>` : ''}
+          ${comment ? `<div class="entry-comment">${icon('note')}<span>${esc(commentPreview)}</span></div>` : ''}
           <div class="entry-bottom">
             <span class="entry-meta">${formatQty(entry.qtyMilli)} ${esc(unit)} × ${formatMoney(entry.priceGr)}</span>
             <button type="button" class="icon-btn entry-delete" data-action="ask-delete-entry" data-id="${esc(entry.id)}" aria-label="${esc(t('home.deleteEntryAria', { name, qty: formatQty(entry.qtyMilli), unit }))}">${icon('trash')}</button>
@@ -831,6 +844,12 @@
           </div>
           <p class="hint" id="add-qty-help">${esc(t('add.qtyHelp'))}</p>
           <p class="field-error" id="err-add-qty" role="alert" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="add-comment">${esc(t('field.comment'))}</label>
+          <textarea id="add-comment" name="comment" rows="3" maxlength="500" placeholder="${esc(t('add.commentPlaceholder'))}" aria-describedby="add-comment-hint">${esc(state.add.comment)}</textarea>
+          <p class="hint" id="add-comment-hint">${esc(t('add.commentHint'))}</p>
         </div>
 
         <div class="calc-box" aria-live="polite">
@@ -990,7 +1009,26 @@
         action: 'confirm-delete-entry',
         id: entry.id
       });
+    } else if (modal.kind === 'entry-detail') {
+      const entry = state.entries.find((item) => item.id === modal.id);
+      if (!entry) {
+        state.modal = null;
+        renderModal();
+        return;
+      }
+      modalRoot.innerHTML = window.SantehnikScreens.renderEntryDetailModal(screenCtx(), modal.id);
     }
+  }
+
+  // Open the detail sheet of one entry. Tapping another entry in the sheet keeps the same modal.
+  function openEntryDetail(id) {
+    if (!state.modal) lastFocused = document.activeElement;
+    state.modal = { kind: 'entry-detail', id };
+    renderModal();
+    const sheet = modalRoot.querySelector('.sheet');
+    if (sheet) sheet.scrollTop = 0;
+    const focusEl = modalRoot.querySelector('.sheet [data-autofocus]');
+    if (focusEl) focusEl.focus({ preventScroll: true });
   }
 
 
@@ -1000,7 +1038,7 @@
     renderModal();
 
     requestAnimationFrame(() => {
-      const preferred = modalRoot.querySelector('input:not([type="hidden"]), .sheet-actions .btn-secondary');
+      const preferred = modalRoot.querySelector('input:not([type="hidden"]), .sheet-actions .btn-secondary, .sheet [data-autofocus]');
       if (preferred) preferred.focus({ preventScroll: true });
     });
   }
@@ -1107,12 +1145,14 @@
     const typeInput = document.getElementById('add-type');
     const siteInput = document.getElementById('add-site');
     const qtyInput = document.getElementById('add-qty');
+    const commentInput = document.getElementById('add-comment');
     if (!dateInput || !typeInput || !qtyInput) return;
 
     state.add.date = dateInput.value;
     state.add.typeId = typeInput.value;
     if (siteInput && siteInput.value !== '__new__') state.add.siteId = siteInput.value;
     state.add.qty = qtyInput.value;
+    state.add.comment = commentInput ? commentInput.value : '';
 
     ['add-date', 'add-type', 'add-qty'].forEach(clearFieldError);
 
@@ -1150,12 +1190,14 @@
       unit: type.unit,
       siteId: selectedSite ? selectedSite.id : '',
       siteName: selectedSite ? selectedSite.name : '',
+      comment: normalizeComment(state.add.comment),
       createdAt: Date.now()
     };
 
     state.entries.push(entry);
     const saved = persist();
-    state.add.qty = ''; // keep date and work type for fast repeated adding
+    state.add.qty = ''; // keep date, work type and site for fast repeated adding
+    state.add.comment = '';
 
     render();
     const qtyAfter = document.getElementById('add-qty');
@@ -1572,6 +1614,12 @@
         break;
       }
 
+      case 'open-entry': {
+        const id = target.dataset.id;
+        if (id && state.entries.some((item) => item.id === id)) openEntryDetail(id);
+        break;
+      }
+
       case 'ask-delete-entry': {
         const id = target.dataset.id;
         if (state.entries.some((item) => item.id === id)) openModal({ kind: 'delete-entry', id });
@@ -1634,6 +1682,10 @@
       case 'add-date':
         state.add.date = target.value;
         clearFieldError('add-date');
+        break;
+
+      case 'add-comment':
+        state.add.comment = target.value;
         break;
 
       case 'type-name':
@@ -1712,6 +1764,11 @@
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && state.modal) closeModal();
+    if ((event.key === 'Enter' || event.key === ' ') && event.target && event.target.matches && event.target.matches('[data-action="open-entry"]')) {
+      event.preventDefault();
+      const id = event.target.dataset.id;
+      if (id && state.entries.some((item) => item.id === id)) openEntryDetail(id);
+    }
   });
 
   window.addEventListener('santehnik:langchange', () => {
