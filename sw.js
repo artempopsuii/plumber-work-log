@@ -1,17 +1,19 @@
 /* Offline cache for the work log. Bump CACHE when app files change. */
-const CACHE = 'santehnik-v15';
+const CACHE = 'santehnik-v16';
 const ASSETS = [
   './',
   './styles.css',
   './data.css',
   './entries.css',
   './theme.css',
+  './motion.css',
   './i18n.js',
   './theme.js',
   './entries.js',
   './screens.js',
   './app.js',
   './backup.js',
+  './motion.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-180.png',
