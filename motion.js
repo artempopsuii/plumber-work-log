@@ -44,6 +44,35 @@
   document.body.appendChild(ghostLayer);
 
   /* =========================================================
+     Touch press feedback
+     :active is enough on desktop; a class makes the press state
+     show at once on phones too.
+     ========================================================= */
+
+  const PRESS_SELECTOR = '.btn, .icon-btn, .nav-item, .seg-btn, .today-btn, .chip, .theme-tile, .lang-option, .settings-row-btn, .month-row, .site-card, .other-entry, .entry-card.is-tappable, .back-link, .toast-btn, .period-arrow';
+  let pressedEl = null;
+
+  function clearPressed() {
+    if (!pressedEl) return;
+    pressedEl.classList.remove('is-pressed');
+    pressedEl = null;
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') return;
+    const target = event.target;
+    const el = target && target.closest ? target.closest(PRESS_SELECTOR) : null;
+    if (!el) return;
+    clearPressed();
+    pressedEl = el;
+    el.classList.add('is-pressed');
+  }, true);
+  document.addEventListener('pointerup', clearPressed, true);
+  document.addEventListener('pointercancel', clearPressed, true);
+  document.addEventListener('scroll', clearPressed, true);
+  window.addEventListener('blur', clearPressed);
+
+  /* =========================================================
      Sheets: open, close, swipe down
      ========================================================= */
 
