@@ -8,7 +8,7 @@
 
   const STORAGE_KEY = 'santehnik.v1';
   const BACKUP_APP = 'santehnik-work-log';
-  const BACKUP_VERSION = 4;
+  const BACKUP_VERSION = 5;
   const RESTORE_FILE_ID = 'restore-file';
 
   const pad2 = (n) => String(n).padStart(2, '0');
@@ -85,6 +85,7 @@
       unit: unit,
       siteId: raw.siteId != null ? String(raw.siteId).slice(0, 100) : '',
       siteName: String(raw.siteName == null ? '' : raw.siteName).trim().replace(/\s+/g, ' ').slice(0, 80),
+      comment: String(raw.comment == null ? '' : raw.comment).replace(/\r\n?/g, '\n').trim().slice(0, 500),
       createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : 0
     };
   }
@@ -144,6 +145,7 @@
         unit: entry.unit,
         siteId: entry.siteId || '',
         siteName: entry.siteName || '',
+        comment: entry.comment || '',
         qtyMilli: entry.qtyMilli,
         priceGr: entry.priceGr,
         createdAt: entry.createdAt || 0
@@ -245,7 +247,7 @@
     }
 
     const exportedAt = typeof parsed.exportedAt === 'string' ? parsed.exportedAt : '';
-    // Old backups have no work-log name, language or theme: keep the ones on this phone.
+    // Old backups have no work-log name, language, theme or comments: keep the ones on this phone.
     const worklog = parsed.worklog ? I18n.normalizeWorklog(parsed.worklog) : null;
     const lang = parsed.lang && I18n.supported().includes(parsed.lang) ? parsed.lang : null;
     const theme = window.SantehnikTheme && parsed.theme && window.SantehnikTheme.themes().includes(parsed.theme) ? parsed.theme : null;
@@ -255,7 +257,7 @@
   function writeData(workTypes, entries, sites, worklog) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        version: 4,
+        version: 5,
         workTypes: workTypes,
         entries: entries,
         sites: sites,
