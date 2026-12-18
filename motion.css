@@ -98,6 +98,75 @@ html[data-theme="dark"] .seg-btn:active {
   background: rgba(110, 163, 255, .14);
 }
 
+/* The same press states for touch, where :active can arrive late or not at all. */
+.btn.is-pressed,
+.seg-btn.is-pressed,
+.today-btn.is-pressed,
+.chip.is-pressed,
+.lang-option.is-pressed,
+.other-entry.is-pressed,
+.toast-btn.is-pressed {
+  transform: scale(.97);
+}
+
+.icon-btn.is-pressed,
+.period-arrow.is-pressed {
+  transform: scale(.93);
+}
+
+.nav-item.is-pressed {
+  transform: scale(.94);
+}
+
+.theme-tile.is-pressed {
+  transform: scale(.96);
+}
+
+.settings-row-btn.is-pressed,
+.month-row.is-pressed,
+.site-card.is-pressed,
+.entry-card.is-tappable.is-pressed,
+.back-link.is-pressed {
+  transform: scale(.985);
+}
+
+.btn-ghost.is-pressed {
+  background: #e9eef5;
+}
+
+.btn-secondary.is-pressed {
+  background: #e2e8f0;
+}
+
+.today-btn.is-pressed {
+  background: var(--primary-soft);
+}
+
+.seg-btn.is-pressed {
+  background: rgba(255, 255, 255, .62);
+}
+
+.toast-btn.is-pressed {
+  background: rgba(255, 255, 255, .3);
+}
+
+.back-link.is-pressed {
+  opacity: .65;
+}
+
+.nav-item.is-pressed .nav-icon {
+  background: var(--primary-soft);
+}
+
+html[data-theme="dark"] .btn-ghost.is-pressed,
+html[data-theme="dark"] .btn-secondary.is-pressed {
+  background: #2b3a55;
+}
+
+html[data-theme="dark"] .seg-btn.is-pressed {
+  background: rgba(110, 163, 255, .14);
+}
+
 /* ---------- Navigation, chips, tiles, checks ---------- */
 
 .nav-item {
@@ -203,6 +272,25 @@ html[data-theme="dark"] .seg-btn:active {
   .back-link:active,
   .toast-btn:active,
   .period-arrow:active {
+    transform: none !important;
+  }
+
+  .btn.is-pressed,
+  .icon-btn.is-pressed,
+  .nav-item.is-pressed,
+  .seg-btn.is-pressed,
+  .today-btn.is-pressed,
+  .chip.is-pressed,
+  .theme-tile.is-pressed,
+  .lang-option.is-pressed,
+  .settings-row-btn.is-pressed,
+  .month-row.is-pressed,
+  .site-card.is-pressed,
+  .other-entry.is-pressed,
+  .entry-card.is-tappable.is-pressed,
+  .back-link.is-pressed,
+  .toast-btn.is-pressed,
+  .period-arrow.is-pressed {
     transform: none !important;
   }
 
