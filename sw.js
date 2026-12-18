@@ -1,5 +1,5 @@
 /* Offline cache for the work log. Bump CACHE when app files change. */
-const CACHE = 'santehnik-v16';
+const CACHE = 'santehnik-v17';
 const ASSETS = [
   './',
   './styles.css',
