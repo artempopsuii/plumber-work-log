@@ -181,6 +181,41 @@ html[data-theme="dark"] .seg-btn.is-pressed {
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* The active pill is one element that slides from tab to tab (motion.js). */
+.nav-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  width: 48px;
+  height: 29px;
+  border-radius: 99px;
+  background: var(--primary-soft);
+  opacity: 1;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 150ms ease;
+  will-change: transform;
+}
+
+.nav-indicator.is-hidden {
+  opacity: 0;
+}
+
+html.nav-motion .nav-item {
+  position: relative;
+  z-index: 1;
+}
+
+/* With the sliding pill behind the icons, the icon itself has no own pill. */
+html.nav-motion .nav-item.is-active .nav-icon {
+  background: transparent;
+}
+
+html.nav-motion .nav-item .nav-icon {
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 .lang-option-check {
   transform: scale(.55);
   transition: opacity 150ms ease, transform 190ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -301,6 +336,15 @@ html[data-theme="dark"] .seg-btn.is-pressed {
   .lang-option-check,
   .theme-tile-check {
     transform: none;
+  }
+
+  /* No sliding pill: the static active state from styles.css stays. */
+  .nav-indicator {
+    display: none;
+  }
+
+  html.nav-motion .nav-item.is-active .nav-icon {
+    background: var(--primary-soft);
   }
 
   .sheet-handle {
