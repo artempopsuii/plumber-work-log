@@ -423,11 +423,125 @@
       </div>`;
   }
 
+  /* =========================================================
+     Entry detail sheet
+     ========================================================= */
+
+  const OTHER_ENTRIES_LIMIT = 20;
+
+  function formatShortDate(dateStr) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ''));
+    return match ? `${match[3]}.${match[2]}.${match[1]}` : String(dateStr || '');
+  }
+
+  function renderOtherEntry(entry) {
+    const { t, esc, icon, I18n, formatMoney, formatQty, costGrFor, entryDisplayName, colorForType } = C;
+    const name = entryDisplayName(entry);
+    const unit = I18n.unitQtyLabel(entry.unit, entry.qtyMilli);
+    const costGr = costGrFor(entry.qtyMilli, entry.priceGr);
+    const aria = t('home.openEntryAria', { name, qty: formatQty(entry.qtyMilli), unit });
+    return `
+      <button type="button" class="other-entry" data-action="open-entry" data-id="${esc(entry.id)}" aria-label="${esc(aria)}">
+        <span class="type-dot" style="--dot:${colorForType(entry.typeId)}" aria-hidden="true"></span>
+        <span class="other-main">
+          <span class="other-name">${esc(name)}</span>
+          <span class="other-meta">${esc(formatShortDate(entry.date))} · ${formatQty(entry.qtyMilli)} ${esc(unit)}</span>
+        </span>
+        <span class="other-side">
+          <strong>${formatMoney(costGr)}</strong>
+          ${icon('chevronRight', 'month-chevron')}
+        </span>
+      </button>`;
+  }
+
+  function renderEntryDetailModal(ctx, id) {
+    C = ctx;
+    const { state, t, esc, icon, I18n, formatMoney, formatQty, costGrFor, entryDisplayName, entrySiteLabel, entrySiteFilterKey, formatDateLong, entriesCountLabel } = C;
+    const entry = state.entries.find((item) => item.id === id);
+    if (!entry) return '';
+
+    const name = entryDisplayName(entry);
+    const unit = I18n.unitQtyLabel(entry.unit, entry.qtyMilli);
+    const costGr = costGrFor(entry.qtyMilli, entry.priceGr);
+    const siteName = entrySiteLabel(entry);
+    const comment = String(entry.comment || '').trim();
+    const dateLong = formatDateLong(entry.date);
+
+    const row = (label, value) => `
+      <div class="detail-row">
+        <dt>${esc(label)}</dt>
+        <dd>${esc(value)}</dd>
+      </div>`;
+
+    const siteKey = entrySiteFilterKey(entry);
+    let othersHtml = '';
+    if (siteKey !== 'none') {
+      const others = state.entries
+        .filter((item) => item.id !== entry.id && entrySiteFilterKey(item) === siteKey)
+        .sort((a, b) => {
+          if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+      const shown = others.slice(0, OTHER_ENTRIES_LIMIT);
+      const restCount = others.length - shown.length;
+      othersHtml = `
+        <section class="detail-others" aria-labelledby="others-title">
+          <div class="section-head">
+            <h2 id="others-title">${esc(t('entry.otherTitle'))}</h2>
+            <span class="count-pill">${esc(entriesCountLabel(others.length))}</span>
+          </div>
+          ${shown.length
+            ? `<div class="others-list">${shown.map(renderOtherEntry).join('')}</div>`
+            : `<p class="detail-empty">${esc(t('entry.othersEmpty'))}</p>`}
+          ${restCount > 0 ? `<p class="form-note detail-others-note">${icon('info')}<span>${esc(t('entry.othersMore', { more: entriesCountLabel(restCount) }))}</span></p>` : ''}
+        </section>`;
+    }
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal"></div>
+      <div class="sheet sheet-entry" role="dialog" aria-modal="true" aria-labelledby="entry-title">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div>
+            <span class="sheet-kicker">${esc(t('entry.kicker'))}</span>
+            <h2 id="entry-title">${esc(name)}</h2>
+          </div>
+          <button type="button" class="icon-btn" data-action="close-modal" data-autofocus aria-label="${esc(t('modal.close'))}">${icon('close')}</button>
+        </div>
+
+        <div class="detail-hero">
+          <span class="detail-hero-label">${esc(t('entry.amount'))}</span>
+          <strong class="detail-hero-amount">${formatMoney(costGr)}</strong>
+          <span class="detail-hero-date">${icon('clipboard')}<span>${esc(dateLong)}</span></span>
+        </div>
+
+        <dl class="detail-list">
+          ${row(t('field.workType'), name)}
+          ${row(t('field.date'), dateLong)}
+          ${row(t('field.site'), siteName || t('site.none'))}
+          ${row(t('field.quantity'), `${formatQty(entry.qtyMilli)} ${unit}`)}
+          ${row(t('field.pricePerUnit'), formatMoney(entry.priceGr))}
+        </dl>
+
+        <section class="detail-comment" aria-labelledby="entry-comment-title">
+          <h3 id="entry-comment-title">${icon('note')}<span>${esc(t('entry.commentTitle'))}</span></h3>
+          ${comment
+            ? `<p class="detail-comment-text">${esc(comment)}</p>`
+            : `<p class="detail-comment-text is-empty">${esc(t('entry.noComment'))}</p>`}
+        </section>
+
+        <button type="button" class="btn btn-ghost btn-block detail-delete" data-action="ask-delete-entry" data-id="${esc(entry.id)}">${icon('trash')} ${esc(t('entry.delete'))}</button>
+
+        ${othersHtml}
+      </div>`;
+  }
+
   window.SantehnikScreens = {
     renderSites,
     renderSettings,
     renderTypeFormModal,
     renderSiteFormModal,
-    renderConfirmModal
+    renderConfirmModal,
+    renderEntryDetailModal
   };
 })();
