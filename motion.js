@@ -502,32 +502,95 @@
   mainObserver.observe(mainEl, { childList: true });
 
   /* =========================================================
-     Bottom navigation pop and toast motion
+     Bottom navigation: sliding active pill and icon pop
      ========================================================= */
 
-  let lastNavTab = null;
   function activeNavTab() {
     const active = navEl.querySelector('.nav-item.is-active');
     return active ? active.dataset.tab : null;
   }
 
+  function navTabItem(tab) {
+    return navEl.querySelector('.nav-item[data-tab="' + tab + '"]');
+  }
+
+  const navIndicator = document.createElement('span');
+  navIndicator.className = 'nav-indicator';
+  navIndicator.setAttribute('aria-hidden', 'true');
+  document.documentElement.classList.add('nav-motion');
+
+  let lastNavTab = activeNavTab();
+  let indicatorAt = null;
+
+  // Put the pill behind the active icon. With move, it slides from the old tab.
+  function placeIndicator(tab, move) {
+    const item = tab ? navTabItem(tab) : null;
+    const icon = item ? item.querySelector('.nav-icon') : null;
+    if (!icon) {
+      navIndicator.classList.add('is-hidden');
+      return;
+    }
+    const navRect = navEl.getBoundingClientRect();
+    const iconRect = icon.getBoundingClientRect();
+    if (!iconRect.width || !iconRect.height) return;
+    const x = Math.round(iconRect.left - navRect.left - navEl.clientLeft);
+    const y = Math.round(iconRect.top - navRect.top - navEl.clientTop);
+    const from = indicatorAt;
+    navIndicator.style.width = Math.round(iconRect.width) + 'px';
+    navIndicator.style.height = Math.round(iconRect.height) + 'px';
+    navIndicator.style.transform = 'translate3d(' + x + 'px, ' + y + 'px, 0)';
+    navIndicator.classList.remove('is-hidden');
+    indicatorAt = { x: x, y: y };
+    if (move && from && (from.x !== x || from.y !== y)) {
+      animate(navIndicator, [
+        { transform: 'translate3d(' + from.x + 'px, ' + from.y + 'px, 0)' },
+        { transform: 'translate3d(' + x + 'px, ' + y + 'px, 0)' }
+      ], { duration: 230, easing: EASE_OUT });
+    }
+  }
+
+  function popActiveIcon(tab) {
+    const item = tab ? navTabItem(tab) : null;
+    const icon = item ? item.querySelector('.nav-icon .icon') : null;
+    animate(icon, [
+      { transform: 'scale(.7)' },
+      { transform: 'scale(1.12)', offset: .55 },
+      { transform: 'scale(1)' }
+    ], { duration: 240, easing: EASE_OUT });
+  }
+
+  // app.js rebuilds the nav on each render, so the pill is put back each time.
+  function refreshNavIndicator(slide) {
+    if (!navIndicator.isConnected) navEl.appendChild(navIndicator);
+    const tab = activeNavTab();
+    if (!tab) {
+      // Settings is open: the pill waits, hidden, at its last tab.
+      navIndicator.classList.add('is-hidden');
+      return;
+    }
+    placeIndicator(tab, slide);
+    lastNavTab = tab;
+  }
+
   const navObserver = new MutationObserver(() => {
     const tab = activeNavTab();
-    if (!tab) return;
-    if (lastNavTab && tab !== lastNavTab) {
-      const item = navEl.querySelector('.nav-item.is-active');
-      const pill = item ? item.querySelector('.nav-icon') : null;
-      const icon = pill ? pill.querySelector('.icon') : null;
-      animate(pill, [{ transform: 'scale(.88)' }, { transform: 'scale(1)' }], { duration: 220, easing: EASE_OUT });
-      animate(icon, [
-        { transform: 'scale(.7)' },
-        { transform: 'scale(1.12)', offset: .55 },
-        { transform: 'scale(1)' }
-      ], { duration: 240, easing: EASE_OUT });
+    if (!tab) {
+      refreshNavIndicator(false);
+      return;
     }
-    lastNavTab = tab;
+    const changed = !!lastNavTab && tab !== lastNavTab;
+    refreshNavIndicator(changed);
+    if (changed) popActiveIcon(tab);
   });
   navObserver.observe(navEl, { childList: true });
+
+  // Width changes (resize, small screen, new label length) just re-place the pill.
+  window.addEventListener('resize', () => refreshNavIndicator(false));
+  window.addEventListener('orientationchange', () => refreshNavIndicator(false));
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => refreshNavIndicator(false)).observe(navEl);
+  }
+  refreshNavIndicator(false);
 
   function animateToastOut(toast) {
     if (reduce()) return;
