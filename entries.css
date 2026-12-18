@@ -30,6 +30,46 @@
   box-shadow: 0 0 0 4px rgba(24, 89, 216, .12);
 }
 
+/* ---------- Fields in the add form: keep everything inside the card ---------- */
+
+.field {
+  min-width: 0;
+}
+
+.field input,
+.field select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* iOS Safari gives native date inputs an inner minimum width, so the date field
+   can stick out past the card. No native look plus a zero minimum keeps it in
+   its box at the width of the other fields. Tapping still opens the iOS picker. */
+.field input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 10px;
+  overflow: hidden;
+}
+
+.field input[type="date"]::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: left;
+}
+
+.field input[type="date"]::-webkit-datetime-edit {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.field input[type="date"]::-webkit-calendar-picker-indicator {
+  margin-left: auto;
+  padding: 0;
+  cursor: pointer;
+}
+
 /* ---------- Tappable entry card and comment preview ---------- */
 
 .entry-card.is-tappable {
