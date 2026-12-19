@@ -14,6 +14,9 @@
       'entry.commentTitle': 'Коментар',
       'entry.noComment': 'Без коментаря',
       'entry.delete': 'Видалити запис',
+      'entry.editHint': 'Натисніть на дату, будову, кількість або коментар, щоб змінити.',
+      'entry.editAria': 'Змінити: {field}',
+      'entry.saved': 'Запис змінено.',
       'entry.otherTitle': 'Інші записи із цієї будови',
       'entry.othersEmpty': 'Інших записів із цієї будови немає.',
       'entry.othersMore': 'Показано 20 найновіших. Інші ({more}) — на сторінці будови.'
@@ -28,6 +31,9 @@
       'entry.commentTitle': 'Comment',
       'entry.noComment': 'No comment',
       'entry.delete': 'Delete entry',
+      'entry.editHint': 'Tap the date, site, quantity or comment to change it.',
+      'entry.editAria': 'Edit: {field}',
+      'entry.saved': 'Entry changed.',
       'entry.otherTitle': 'Other entries from this site',
       'entry.othersEmpty': 'There are no other entries from this site.',
       'entry.othersMore': 'Showing the 20 newest. The rest ({more}) are on the site page.'
@@ -42,6 +48,9 @@
       'entry.commentTitle': 'Komentarz',
       'entry.noComment': 'Brak komentarza',
       'entry.delete': 'Usuń wpis',
+      'entry.editHint': 'Dotknij daty, budowy, ilości lub komentarza, aby to zmienić.',
+      'entry.editAria': 'Zmień: {field}',
+      'entry.saved': 'Wpis zmieniony.',
       'entry.otherTitle': 'Inne wpisy z tej budowy',
       'entry.othersEmpty': 'Nie ma innych wpisów z tej budowy.',
       'entry.othersMore': 'Pokazano 20 najnowszych. Pozostałe ({more}) są na stronie budowy.'
