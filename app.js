@@ -54,6 +54,12 @@
   function formatPriceInput(priceGr) {
     return (priceGr / 100).toFixed(2).replace('.', ',');
   }
+  // Quantity for an input field: no thousands groups, a comma for decimals.
+  function formatQtyInput(qtyMilli) {
+    const whole = Math.floor((Number(qtyMilli) || 0) / 1000);
+    const frac = String((Number(qtyMilli) || 0) % 1000).padStart(3, '0').replace(/0+$/, '');
+    return frac ? `${whole},${frac}` : String(whole);
+  }
   function costGrFor(qtyMilli, priceGr) {
     return Math.round((qtyMilli * priceGr) / 1000);
   }
@@ -1023,12 +1029,132 @@
   // Open the detail sheet of one entry. Tapping another entry in the sheet keeps the same modal.
   function openEntryDetail(id) {
     if (!state.modal) lastFocused = document.activeElement;
-    state.modal = { kind: 'entry-detail', id };
+    state.modal = { kind: 'entry-detail', id, edit: null, draft: null };
     renderModal();
     const sheet = modalRoot.querySelector('.sheet');
     if (sheet) sheet.scrollTop = 0;
     const focusEl = modalRoot.querySelector('.sheet [data-autofocus]');
     if (focusEl) focusEl.focus({ preventScroll: true });
+  }
+
+  const ENTRY_EDIT_FIELDS = ['date', 'site', 'qty', 'comment'];
+
+  // Turn one field of the open entry into an editor. Only these four fields can change.
+  function startEntryEdit(field) {
+    if (!state.modal || state.modal.kind !== 'entry-detail' || !ENTRY_EDIT_FIELDS.includes(field)) return;
+    const entry = state.entries.find((item) => item.id === state.modal.id);
+    if (!entry) return;
+    state.modal = {
+      kind: 'entry-detail',
+      id: entry.id,
+      edit: field,
+      draft: {
+        date: entry.date,
+        siteId: entry.siteId || '',
+        qty: formatQtyInput(entry.qtyMilli),
+        comment: entry.comment || ''
+      }
+    };
+    renderModal();
+
+    if (field === 'date') {
+      const input = document.getElementById('edit-date');
+      if (!input) return;
+      input.focus({ preventScroll: true });
+      if (typeof input.showPicker === 'function') {
+        try { input.showPicker(); } catch (error) { /* the field stays ready for a tap */ }
+      }
+      return;
+    }
+
+    const input = document.getElementById(field === 'qty' ? 'edit-qty' : 'edit-' + field);
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    if (input.setSelectionRange && input.type !== 'date') {
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+    }
+  }
+
+  function cancelEntryEdit() {
+    if (!state.modal || state.modal.kind !== 'entry-detail') return;
+    state.modal = { kind: 'entry-detail', id: state.modal.id, edit: null, draft: null };
+    renderModal();
+  }
+
+  function setEditError(inputId, message) {
+    const errorEl = document.getElementById(inputId + '-error');
+    const inputEl = document.getElementById(inputId);
+    if (errorEl) {
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    }
+    if (inputEl) inputEl.setAttribute('aria-invalid', 'true');
+  }
+
+  function clearEditError(inputId) {
+    const errorEl = document.getElementById(inputId + '-error');
+    const inputEl = document.getElementById(inputId);
+    if (errorEl) {
+      errorEl.textContent = '';
+      errorEl.hidden = true;
+    }
+    if (inputEl) inputEl.removeAttribute('aria-invalid');
+  }
+
+  // The save button stays off while the quantity is not a positive number.
+  function updateEditQtyState() {
+    const input = document.getElementById('edit-qty');
+    if (!input) return;
+    const valid = parseQtyMilli(input.value) !== null;
+    const saveBtn = modalRoot.querySelector('[data-action="save-entry-edit"]');
+    if (saveBtn) saveBtn.disabled = !valid;
+    if (valid) clearEditError('edit-qty');
+  }
+
+  function saveEntryEdit() {
+    if (!state.modal || state.modal.kind !== 'entry-detail' || !state.modal.edit) return;
+    const entry = state.entries.find((item) => item.id === state.modal.id);
+    if (!entry) return;
+    const field = state.modal.edit;
+
+    if (field === 'date') {
+      const input = document.getElementById('edit-date');
+      const value = input ? input.value : '';
+      if (!isValidDateStr(value)) {
+        setEditError('edit-date', t('err.chooseDate'));
+        if (input) input.focus({ preventScroll: true });
+        return;
+      }
+      entry.date = value;
+    } else if (field === 'qty') {
+      const input = document.getElementById('edit-qty');
+      const qtyMilli = parseQtyMilli(input ? input.value : '');
+      if (!qtyMilli) {
+        setEditError('edit-qty', t('err.qty'));
+        if (input) input.focus({ preventScroll: true });
+        return;
+      }
+      entry.qtyMilli = qtyMilli;
+    } else if (field === 'site') {
+      const input = document.getElementById('edit-site');
+      const site = siteById(input ? input.value : '');
+      entry.siteId = site ? site.id : '';
+      entry.siteName = site ? site.name : '';
+    } else if (field === 'comment') {
+      const input = document.getElementById('edit-comment');
+      entry.comment = normalizeComment(input ? input.value : '');
+    }
+
+    // The cost always follows the work type's current price.
+    const type = state.workTypes.find((item) => item.id === entry.typeId);
+    if (type) entry.priceGr = type.priceGr;
+
+    const saved = persist();
+    state.modal = { kind: 'entry-detail', id: entry.id, edit: null, draft: null };
+    render();
+    renderModal();
+    if (saved) showToast(t('entry.saved'));
   }
 
 
@@ -1044,12 +1170,17 @@
   }
 
   function closeModal() {
+    const closing = state.modal;
     state.modal = null;
+    if (closing && closing.kind === 'site-form' && closing.entryEdit) {
+      // A new site was cancelled: go back to the open entry with the site picker.
+      state.modal = { kind: 'entry-detail', id: closing.entryEdit, edit: 'site', draft: closing.entryDraft || null };
+    }
     renderModal();
-    if (lastFocused && document.contains(lastFocused)) {
+    if (!state.modal && lastFocused && document.contains(lastFocused)) {
       lastFocused.focus({ preventScroll: true });
     }
-    lastFocused = null;
+    if (!state.modal) lastFocused = null;
   }
 
   /* =========================================================
@@ -1354,8 +1485,20 @@
     state.sites.push(newSite);
     if (modal && modal.fromAdd) state.add.siteId = newSite.id;
     const saved = persist();
+    const returnEntry = modal && modal.entryEdit ? modal.entryEdit : '';
+    const returnDraft = modal && modal.entryDraft ? modal.entryDraft : null;
     closeModal();
     render();
+    if (returnEntry) {
+      // Back to the open entry: the new site is already chosen in its picker.
+      state.modal = {
+        kind: 'entry-detail',
+        id: returnEntry,
+        edit: 'site',
+        draft: { ...(returnDraft || {}), siteId: newSite.id }
+      };
+      renderModal();
+    }
     if (saved) showToast(t('toast.siteAdded'));
   }
 
@@ -1365,18 +1508,12 @@
       closeModal();
       return;
     }
-    const [removed] = state.sites.splice(index, 1);
-    const removedKey = 'site:' + id;
+    state.sites.splice(index, 1);
     if (state.add.siteId === id) state.add.siteId = '';
-    if (state.siteFilter === removedKey) state.siteFilter = 'all';
-    if (state.siteDetailKey === removedKey) {
-      state.siteView = 'list';
-      state.siteDetailKey = null;
-    }
     const saved = persist();
     closeModal();
     render();
-    if (saved) showToast(t('toast.siteDeleted', { name: removed.name }));
+    if (saved) showToast(t('toast.siteDeleted'));
   }
 
   function deleteType(id) {
@@ -1406,61 +1543,41 @@
     if (saved) showToast(t('toast.entryDeleted'));
   }
 
-  /* =========================================================
-     Work-log name
-     ========================================================= */
-
   function applyWorklog(next, toastKey) {
     state.worklog = I18n.normalizeWorklog(next);
+    state.customOpen = state.worklog.preset === 'custom';
+    state.worklogDraft = state.worklog.custom || '';
     state.worklogError = '';
-    if (state.worklog.preset === 'custom') {
-      state.customOpen = true;
-      state.worklogDraft = state.worklog.custom;
-    } else {
-      state.customOpen = false;
-    }
-    const saved = persist();
     I18n.setWorklog(state.worklog);
+    const saved = persist();
     render();
-    if (saved && toastKey) showToast(t(toastKey));
+    if (saved) showToast(t(toastKey));
   }
 
   function handleWorklogSubmit() {
     const input = document.getElementById('worklog-custom');
     if (!input) return;
-    const raw = input.value.trim();
+    const value = input.value.trim().replace(/\s+/g, ' ');
     state.worklogDraft = input.value;
     state.worklogError = '';
     clearFieldError('worklog-custom');
 
-    if (!raw) {
+    if (!value) {
       state.worklogError = t('err.worklogEmpty');
       showFieldError('worklog-custom', state.worklogError);
-      input.focus();
-      return;
-    }
-    if (raw.length > I18n.worklogMax) {
-      state.worklogError = t('err.worklogLong');
-      showFieldError('worklog-custom', state.worklogError);
-      input.focus();
       return;
     }
 
-    state.worklogDraft = raw;
-    applyWorklog({ preset: 'custom', custom: raw }, 'settings.nameToast');
+    applyWorklog({ preset: 'custom', custom: value }, 'settings.nameToast');
   }
-
-  /* =========================================================
-     Navigation helpers
-     ========================================================= */
 
   function setTab(tab) {
     if (!['home', 'add', 'sites', 'types', 'settings'].includes(tab)) return;
-    if (tab === 'sites') {
+    state.tab = tab;
+    if (tab !== 'sites') {
       state.siteView = 'list';
       state.siteDetailKey = null;
     }
-    state.tab = tab;
     render();
     window.scrollTo(0, 0);
   }
@@ -1620,6 +1737,18 @@
         break;
       }
 
+      case 'edit-entry-field':
+        startEntryEdit(target.dataset.field || '');
+        break;
+
+      case 'cancel-entry-edit':
+        cancelEntryEdit();
+        break;
+
+      case 'save-entry-edit':
+        saveEntryEdit();
+        break;
+
       case 'ask-delete-entry': {
         const id = target.dataset.id;
         if (state.entries.some((item) => item.id === id)) openModal({ kind: 'delete-entry', id });
@@ -1716,6 +1845,20 @@
         target.setAttribute('aria-describedby', 'worklog-custom-hint');
         break;
 
+      case 'edit-qty':
+        if (state.modal && state.modal.draft) state.modal.draft.qty = target.value;
+        updateEditQtyState();
+        break;
+
+      case 'edit-date':
+        if (state.modal && state.modal.draft) state.modal.draft.date = target.value;
+        clearEditError('edit-date');
+        break;
+
+      case 'edit-comment':
+        if (state.modal && state.modal.draft) state.modal.draft.comment = target.value;
+        break;
+
       default:
         break;
     }
@@ -1738,6 +1881,15 @@
         openModal({ kind: 'site-form', id: null, fromAdd: true });
       } else {
         state.add.siteId = target.value;
+      }
+    } else if (target.id === 'edit-site') {
+      if (target.value === '__new__') {
+        const entryId = state.modal && state.modal.kind === 'entry-detail' ? state.modal.id : '';
+        const entryDraft = state.modal && state.modal.draft ? state.modal.draft : null;
+        if (!entryId) return;
+        openModal({ kind: 'site-form', id: null, fromAdd: false, entryEdit: entryId, entryDraft });
+      } else if (state.modal && state.modal.draft) {
+        state.modal.draft.siteId = target.value;
       }
     } else if (target.id === 'home-site-filter') {
       state.siteFilter = target.value || 'all';
@@ -1763,7 +1915,14 @@
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && state.modal) closeModal();
+    if (event.key === 'Escape' && state.modal) {
+      if (state.modal.kind === 'entry-detail' && state.modal.edit) cancelEntryEdit();
+      else closeModal();
+    }
+    if (event.key === 'Enter' && event.target && event.target.id === 'edit-qty') {
+      event.preventDefault();
+      saveEntryEdit();
+    }
     if ((event.key === 'Enter' || event.key === ' ') && event.target && event.target.matches && event.target.matches('[data-action="open-entry"]')) {
       event.preventDefault();
       const id = event.target.dataset.id;
