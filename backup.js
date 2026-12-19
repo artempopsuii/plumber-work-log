@@ -11,6 +11,59 @@
   const BACKUP_VERSION = 5;
   const RESTORE_FILE_ID = 'restore-file';
 
+  /* Automatic backup: one copy inside the app, replaced on every save. */
+  const AUTO_KEY = 'santehnik.autobackup';
+  const AUTO_FILE_KEY = 'santehnik.autobackup.file';
+  const AUTO_DB = 'santehnik-backup';
+  const AUTO_STORE = 'copy';
+  const AUTO_ID = 'latest';
+  const AUTO_PERIODS = ['weekly', 'monthly'];
+  const AUTO_DEFAULT_PERIOD = 'monthly';
+
+  // Texts of the automatic backup, in the three languages of the app.
+  const AUTO_TEXT = {
+    uk: {
+      title: 'Автозбереження',
+      weekly: 'Щотижня',
+      monthly: 'Щомісяця',
+      last: 'Остання копія: {date}',
+      none: 'Копії ще немає',
+      export: 'Зберегти файл копії',
+      note: 'Застосунок тримає тільки останню копію. Стару копію він видаляє. Копія лежить у пам’яті застосунку. Файл не зберігається сам: натисніть «Зберегти файл копії» і виберіть «Зберегти у Файли».',
+      failed: 'Не вдалося зберегти копію в телефоні.'
+    },
+    en: {
+      title: 'Auto save',
+      weekly: 'Every week',
+      monthly: 'Every month',
+      last: 'Latest copy: {date}',
+      none: 'No copy yet',
+      export: 'Save copy file',
+      note: 'The app keeps the latest copy only and deletes the old one. The copy stays inside the app. The file does not save by itself: press “Save copy file” and choose “Save to Files”.',
+      failed: 'Could not save the copy on the phone.'
+    },
+    pl: {
+      title: 'Autozapis',
+      weekly: 'Co tydzień',
+      monthly: 'Co miesiąc',
+      last: 'Ostatnia kopia: {date}',
+      none: 'Nie ma jeszcze kopii',
+      export: 'Zapisz plik kopii',
+      note: 'Aplikacja trzyma tylko ostatnią kopię i usuwa starą. Kopia zostaje w aplikacji. Plik nie zapisuje się sam: naciśnij „Zapisz plik kopii” i wybierz „Zapisz w Plikach”.',
+      failed: 'Nie udało się zapisać kopii w telefonie.'
+    }
+  };
+
+  function autoText(key, params) {
+    const lang = I18n.getLang();
+    const map = AUTO_TEXT[lang] || AUTO_TEXT.uk;
+    let text = map[key] || AUTO_TEXT.uk[key] || '';
+    if (params) {
+      Object.keys(params).forEach((name) => { text = text.split('{' + name + '}').join(String(params[name])); });
+    }
+    return text;
+  }
+
   const pad2 = (n) => String(n).padStart(2, '0');
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
@@ -172,10 +225,7 @@
     showToast.timer = window.setTimeout(() => { root.innerHTML = ''; }, isError ? 7000 : 4000);
   }
 
-  async function saveBackup() {
-    const fileName = backupFileName();
-    const data = readData();
-    const json = JSON.stringify(buildBackup(data), null, 2);
+  async function shareJson(json, fileName) {
     const blob = new Blob([json], { type: 'application/json' });
     const file = new File([blob], fileName, { type: 'application/json' });
 
@@ -192,6 +242,164 @@
 
     downloadBlob(blob, fileName);
     showToast(t('data.fileDownloaded', { fileName: fileName }));
+  }
+
+  /* ---------- Automatic backup ---------- */
+
+  function readAutoMeta() {
+    let meta = null;
+    try { meta = JSON.parse(localStorage.getItem(AUTO_KEY) || 'null'); } catch (error) { meta = null; }
+    if (!meta || typeof meta !== 'object') meta = {};
+    return {
+      period: AUTO_PERIODS.includes(meta.period) ? meta.period : AUTO_DEFAULT_PERIOD,
+      lastAt: Number(meta.lastAt) > 0 ? Number(meta.lastAt) : 0,
+      fileName: typeof meta.fileName === 'string' ? meta.fileName : ''
+    };
+  }
+
+  function writeAutoMeta(meta) {
+    try {
+      localStorage.setItem(AUTO_KEY, JSON.stringify({ period: meta.period, lastAt: meta.lastAt, fileName: meta.fileName }));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // The next save time: 7 days later, or the same day of the next month.
+  function nextSaveAt(period, lastAt) {
+    if (!lastAt) return 0;
+    const date = new Date(lastAt);
+    if (period === 'weekly') {
+      date.setDate(date.getDate() + 7);
+      return date.getTime();
+    }
+    const day = date.getDate();
+    date.setDate(1);
+    date.setMonth(date.getMonth() + 1);
+    const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    date.setDate(Math.min(day, daysInMonth));
+    return date.getTime();
+  }
+
+  function autoIsDue() {
+    const meta = readAutoMeta();
+    return Date.now() >= nextSaveAt(meta.period, meta.lastAt);
+  }
+
+  function openAutoDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('No IndexedDB')); return; }
+      const request = window.indexedDB.open(AUTO_DB, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(AUTO_STORE)) db.createObjectStore(AUTO_STORE);
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('IndexedDB error'));
+      request.onblocked = () => reject(new Error('IndexedDB blocked'));
+    });
+  }
+
+  // Keep one copy only: clear the store and write the new copy.
+  async function writeAutoCopy(json, fileName) {
+    const record = { json: json, fileName: fileName, savedAt: new Date().toISOString() };
+    try {
+      const db = await openAutoDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(AUTO_STORE, 'readwrite');
+        const store = tx.objectStore(AUTO_STORE);
+        store.clear();
+        store.put(record, AUTO_ID);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      db.close();
+      try { localStorage.removeItem(AUTO_FILE_KEY); } catch (error) { /* nothing to clean */ }
+      return true;
+    } catch (error) {
+      // Some browsers block IndexedDB: keep the copy in localStorage instead.
+      try {
+        localStorage.setItem(AUTO_FILE_KEY, JSON.stringify(record));
+        return true;
+      } catch (error2) {
+        return false;
+      }
+    }
+  }
+
+  async function readAutoCopy() {
+    try {
+      const db = await openAutoDb();
+      const record = await new Promise((resolve, reject) => {
+        const tx = db.transaction(AUTO_STORE, 'readonly');
+        const request = tx.objectStore(AUTO_STORE).get(AUTO_ID);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+      db.close();
+      if (record && typeof record.json === 'string') return record;
+    } catch (error) { /* fall back to localStorage */ }
+    try {
+      const raw = localStorage.getItem(AUTO_FILE_KEY);
+      if (raw) {
+        const record = JSON.parse(raw);
+        if (record && typeof record.json === 'string') return record;
+      }
+    } catch (error) { /* no copy */ }
+    return null;
+  }
+
+  async function saveAutoCopy(data) {
+    const fileName = backupFileName();
+    const json = JSON.stringify(buildBackup(data || readData()), null, 2);
+    const written = await writeAutoCopy(json, fileName);
+    if (!written) return { ok: false };
+    const meta = readAutoMeta();
+    writeAutoMeta({ period: meta.period, lastAt: Date.now(), fileName: fileName });
+    return { ok: true, fileName: fileName, json: json };
+  }
+
+  let autoRunning = false;
+
+  async function maybeAutoSave() {
+    if (autoRunning || !autoIsDue()) return;
+    const data = readData();
+    if (!data.workTypes.length && !data.entries.length && !data.sites.length) return;
+    autoRunning = true;
+    try { await saveAutoCopy(data); } finally { autoRunning = false; }
+  }
+
+  function setAutoPeriod(period) {
+    if (!AUTO_PERIODS.includes(period)) return;
+    const meta = readAutoMeta();
+    if (meta.period === period) return;
+    writeAutoMeta({ period: period, lastAt: meta.lastAt, fileName: meta.fileName });
+    if (autoIsDue()) maybeAutoSave();
+  }
+
+  async function shareAutoCopy() {
+    let copy = await readAutoCopy();
+    if (!copy) {
+      const saved = await saveAutoCopy();
+      if (!saved.ok) {
+        showToast(autoText('failed'), true);
+        return;
+      }
+      copy = { json: saved.json, fileName: saved.fileName };
+    }
+    await shareJson(copy.json, copy.fileName || backupFileName());
+  }
+
+  async function saveBackup() {
+    // A manual save also replaces the automatic copy, so only the latest copy remains.
+    const saved = await saveAutoCopy();
+    if (saved.ok) {
+      await shareJson(saved.json, saved.fileName);
+      return;
+    }
+    await shareJson(JSON.stringify(buildBackup(readData()), null, 2), backupFileName());
   }
 
   function parseBackupText(text) {
@@ -303,8 +511,19 @@
     }
   }
 
+  function autoPeriodButtons(meta) {
+    return [['weekly', autoText('weekly')], ['monthly', autoText('monthly')]].map(([id, label]) => {
+      const active = meta.period === id;
+      return '<button type="button" class="lang-option auto-period' + (active ? ' is-active' : '') + '" data-backup-action="auto-period" data-period="' + id + '" aria-pressed="' + active + '">' +
+        '<span>' + esc(label) + '</span>' +
+        '<span class="lang-option-check" aria-hidden="true">✓</span>' +
+        '</button>';
+    }).join('');
+  }
+
   function openDataSheet() {
     const data = readData();
+    const meta = readAutoMeta();
     pendingRestore = null;
     activeSheet = { type: 'data' };
     mountSheet(
@@ -326,6 +545,17 @@
         '<div class="data-actions">' +
           '<button type="button" class="btn btn-primary btn-xl" data-backup-action="save">' + esc(t('data.save')) + '</button>' +
           '<button type="button" class="btn btn-ghost btn-xl" data-backup-action="pick">' + esc(t('data.transfer')) + '</button>' +
+        '</div>' +
+        '<div class="data-auto">' +
+          '<p class="settings-group-label">' + esc(autoText('title')) + '</p>' +
+          '<div class="auto-periods" role="group" aria-label="' + esc(autoText('title')) + '">' +
+            autoPeriodButtons(meta) +
+          '</div>' +
+          '<p class="auto-last" aria-live="polite">' + esc(meta.lastAt
+            ? autoText('last', { date: I18n.formatBackupDate(new Date(meta.lastAt).toISOString()) })
+            : autoText('none')) + '</p>' +
+          '<button type="button" class="btn btn-secondary btn-xl auto-export" data-backup-action="auto-file">' + esc(autoText('export')) + '</button>' +
+          '<p class="form-note data-note"><span>' + esc(autoText('note')) + '</span></p>' +
         '</div>' +
         '<p class="form-note data-note"><span>' + esc(t('data.note')) + '</span></p>' +
       '</div>',
@@ -409,7 +639,7 @@
     reader.readAsText(file);
   }
 
-  function confirmRestore() {
+  async function confirmRestore() {
     const parsed = pendingRestore || (activeSheet && activeSheet.type === 'restore' ? activeSheet.parsed : null);
     if (!parsed) return;
     const current = readData();
@@ -423,7 +653,8 @@
     }
     if (parsed.lang) I18n.setLang(parsed.lang);
     if (parsed.theme && window.SantehnikTheme) window.SantehnikTheme.set(parsed.theme);
-    // Reload so the whole app shows the imported data with the saved prices, name, language and theme.
+    // The new data replaces the old copy too, then reload so the whole app shows it.
+    await saveAutoCopy();
     location.reload();
   }
 
@@ -434,6 +665,10 @@
       if (action === 'close') closeSheet();
       else if (action === 'save') saveBackup();
       else if (action === 'pick') startRestore();
+      else if (action === 'auto-period') {
+        setAutoPeriod(target.dataset.period || '');
+        if (activeSheet && activeSheet.type === 'data') openDataSheet();
+      } else if (action === 'auto-file') shareAutoCopy();
       else if (action === 'confirm') confirmRestore();
       return;
     }
@@ -452,4 +687,14 @@
   window.SantehnikBackup = {
     openDataSheet: openDataSheet
   };
+
+  /* ---------- Start ---------- */
+
+  maybeAutoSave();
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') maybeAutoSave();
+  });
+
+  window.setInterval(maybeAutoSave, 10 * 60 * 1000);
 })();
