@@ -377,3 +377,38 @@ html[data-theme="dark"] .detail-hero {
 html[data-theme="dark"] .detail-delete {
   color: var(--danger);
 }
+
+html[data-theme="dark"] .detail-edit-row:active {
+  background: #1d2a3d;
+}
+
+html[data-theme="dark"] .detail-edit-input {
+  border-color: var(--line-strong);
+  background-color: #101b2c;
+  color: var(--ink);
+}
+
+html[data-theme="dark"] textarea.detail-edit-input::placeholder {
+  color: #6f7f96;
+}
+
+html[data-theme="dark"] .detail-edit-input:focus {
+  border-color: var(--primary);
+  background-color: #132036;
+  box-shadow: 0 0 0 3px rgba(110, 163, 255, .18);
+}
+
+html[data-theme="dark"] .detail-edit-input[aria-invalid="true"] {
+  border-color: #e2695c;
+  background-color: #2a1817;
+}
+
+html[data-theme="dark"] select.detail-edit-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%238e9db3' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+@media (hover: hover) {
+  html[data-theme="dark"] .detail-edit-row:hover {
+    background: #1d2a3d;
+  }
+}
