@@ -467,6 +467,70 @@
     const comment = String(entry.comment || '').trim();
     const dateLong = formatDateLong(entry.date);
 
+    const editing = state.modal && state.modal.kind === 'entry-detail' ? state.modal.edit : null;
+    const draft = (state.modal && state.modal.draft) || null;
+    const currentSiteId = draft ? draft.siteId : (entry.siteId || '');
+
+    const editActions = (disabled) => `
+      <div class="detail-edit-actions">
+        <button type="button" class="btn btn-secondary btn-small" data-action="cancel-entry-edit">${esc(t('common.cancel'))}</button>
+        <button type="button" class="btn btn-primary btn-small" data-action="save-entry-edit"${disabled ? ' disabled' : ''}>${esc(t('common.save'))}</button>
+      </div>`;
+
+    const editRow = (field, label, value) => `
+      <button type="button" class="detail-row detail-edit-row" data-action="edit-entry-field" data-field="${field}" aria-label="${esc(t('entry.editAria', { field: label }))}">
+        <span class="detail-edit-label">${esc(label)}</span>
+        <span class="detail-edit-value"><span>${esc(value)}</span>${icon('edit', 'detail-edit-icon')}</span>
+      </button>`;
+
+    const dateRow = editing === 'date'
+      ? `<div class="detail-edit-field">
+          <label class="detail-edit-label" for="edit-date">${esc(t('field.date'))}</label>
+          <input type="date" class="detail-edit-input" id="edit-date" value="${esc((draft && draft.date) || entry.date)}">
+          ${editActions(false)}
+        </div>`
+      : editRow('date', t('field.date'), dateLong);
+
+    const siteOptions = [
+      `<option value=""${currentSiteId ? '' : ' selected'}>${esc(t('site.none'))}</option>`,
+      ...state.sites.slice()
+        .sort((a, b) => a.name.localeCompare(b.name, I18n.locale()))
+        .map((site) => `<option value="${esc(site.id)}"${currentSiteId === site.id ? ' selected' : ''}>${esc(site.name)}</option>`),
+      `<option value="__new__">${esc(t('site.newOption'))}</option>`
+    ].join('');
+
+    const siteRow = editing === 'site'
+      ? `<div class="detail-edit-field">
+          <label class="detail-edit-label" for="edit-site">${esc(t('field.site'))}</label>
+          <select class="detail-edit-input" id="edit-site">${siteOptions}</select>
+          ${editActions(false)}
+        </div>`
+      : editRow('site', t('field.site'), siteName || t('site.none'));
+
+    const qtyRow = editing === 'qty'
+      ? `<div class="detail-edit-field">
+          <label class="detail-edit-label" for="edit-qty">${esc(t('field.quantity'))}</label>
+          <div class="detail-edit-qty">
+            <input type="text" class="detail-edit-input" id="edit-qty" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc((draft && draft.qty) || '')}">
+            <span class="detail-edit-unit">${esc(unit)}</span>
+          </div>
+          <p class="hint">${esc(t('add.qtyHelp'))}</p>
+          <p class="detail-edit-error" id="edit-qty-error" role="alert" hidden></p>
+          ${editActions(false)}
+        </div>`
+      : editRow('qty', t('field.quantity'), `${formatQty(entry.qtyMilli)} ${unit}`);
+
+    const commentEditor = editing === 'comment'
+      ? `<textarea class="detail-edit-input" id="edit-comment" rows="3" maxlength="500" placeholder="${esc(t('add.commentPlaceholder'))}">${esc((draft && draft.comment) || '')}</textarea>
+         <p class="hint">${esc(t('add.commentHint'))}</p>
+         ${editActions(false)}`
+      : `<button type="button" class="detail-comment-btn" data-action="edit-entry-field" data-field="comment" aria-label="${esc(t('entry.editAria', { field: t('entry.commentTitle') }))}">
+          ${comment
+            ? `<span class="detail-comment-text">${esc(comment)}</span>`
+            : `<span class="detail-comment-text is-empty">${esc(t('entry.noComment'))}</span>`}
+          ${icon('edit', 'detail-edit-icon')}
+        </button>`;
+
     const row = (label, value) => `
       <div class="detail-row">
         <dt>${esc(label)}</dt>
@@ -515,19 +579,19 @@
           <span class="detail-hero-date">${icon('clipboard')}<span>${esc(dateLong)}</span></span>
         </div>
 
+        <p class="detail-edit-hint">${icon('edit')}<span>${esc(t('entry.editHint'))}</span></p>
+
         <dl class="detail-list">
           ${row(t('field.workType'), name)}
-          ${row(t('field.date'), dateLong)}
-          ${row(t('field.site'), siteName || t('site.none'))}
-          ${row(t('field.quantity'), `${formatQty(entry.qtyMilli)} ${unit}`)}
+          ${dateRow}
+          ${siteRow}
+          ${qtyRow}
           ${row(t('field.pricePerUnit'), formatMoney(entry.priceGr))}
         </dl>
 
         <section class="detail-comment" aria-labelledby="entry-comment-title">
           <h3 id="entry-comment-title">${icon('note')}<span>${esc(t('entry.commentTitle'))}</span></h3>
-          ${comment
-            ? `<p class="detail-comment-text">${esc(comment)}</p>`
-            : `<p class="detail-comment-text is-empty">${esc(t('entry.noComment'))}</p>`}
+          ${commentEditor}
         </section>
 
         <button type="button" class="btn btn-ghost btn-block detail-delete" data-action="ask-delete-entry" data-id="${esc(entry.id)}">${icon('trash')} ${esc(t('entry.delete'))}</button>
