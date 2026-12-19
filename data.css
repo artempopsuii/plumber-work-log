@@ -383,6 +383,42 @@
   margin-top: 12px;
 }
 
+.data-auto {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.auto-periods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.auto-periods .lang-option {
+  min-height: 50px;
+  gap: 6px;
+  padding: 8px 11px;
+  font-size: 15px;
+}
+
+.auto-last {
+  margin: 11px 0 9px;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--muted);
+}
+
+.auto-export {
+  width: 100%;
+  min-height: 50px;
+}
+
+.data-auto .data-note {
+  margin-top: 10px;
+}
+
 @media (hover: hover) {
   .lang-option:not(.is-active):hover {
     border-color: var(--line-strong);
