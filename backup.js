@@ -8,7 +8,7 @@
 
   const STORAGE_KEY = 'santehnik.v1';
   const BACKUP_APP = 'santehnik-work-log';
-  const BACKUP_VERSION = 5;
+  const BACKUP_VERSION = 6;
   const RESTORE_FILE_ID = 'restore-file';
 
   /* Automatic backup: one copy inside the app, replaced on every save. */
@@ -174,6 +174,7 @@
       exportedAt: new Date().toISOString(),
       lang: I18n.getLang(),
       theme: window.SantehnikTheme ? window.SantehnikTheme.get() : 'light',
+      currency: window.SantehnikCurrency ? window.SantehnikCurrency.get() : 'PLN',
       worklog: {
         preset: worklog.preset,
         custom: worklog.custom
@@ -459,7 +460,11 @@
     const worklog = parsed.worklog ? I18n.normalizeWorklog(parsed.worklog) : null;
     const lang = parsed.lang && I18n.supported().includes(parsed.lang) ? parsed.lang : null;
     const theme = window.SantehnikTheme && parsed.theme && window.SantehnikTheme.themes().includes(parsed.theme) ? parsed.theme : null;
-    return { ok: true, workTypes: workTypes, entries: entries, sites: sites, exportedAt: exportedAt, worklog: worklog, lang: lang, theme: theme };
+    // Backups made before version 6 have no currency: keep the one on this phone (złoty by default).
+    const currency = window.SantehnikCurrency && typeof parsed.currency === 'string' && window.SantehnikCurrency.isValid(parsed.currency)
+      ? parsed.currency.toUpperCase()
+      : null;
+    return { ok: true, workTypes: workTypes, entries: entries, sites: sites, exportedAt: exportedAt, worklog: worklog, lang: lang, theme: theme, currency: currency };
   }
 
   function writeData(workTypes, entries, sites, worklog) {
@@ -653,6 +658,7 @@
     }
     if (parsed.lang) I18n.setLang(parsed.lang);
     if (parsed.theme && window.SantehnikTheme) window.SantehnikTheme.set(parsed.theme);
+    if (parsed.currency && window.SantehnikCurrency) window.SantehnikCurrency.set(parsed.currency);
     // The new data replaces the old copy too, then reload so the whole app shows it.
     await saveAutoCopy();
     location.reload();
