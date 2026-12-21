@@ -171,7 +171,7 @@
   background: var(--surface);
   color: var(--ink);
   font-size: 16px;
-  text-transform: uppercase;
+  letter-spacing: .06em;
 }
 
 .currency-custom-row .btn {
