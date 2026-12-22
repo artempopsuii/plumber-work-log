@@ -8,7 +8,7 @@
 
   const STORAGE_KEY = 'santehnik.v1';
   const BACKUP_APP = 'santehnik-work-log';
-  const BACKUP_VERSION = 6;
+  const BACKUP_VERSION = 7;
   const RESTORE_FILE_ID = 'restore-file';
 
   /* Automatic backup: one copy inside the app, replaced on every save. */
@@ -179,6 +179,7 @@
         preset: worklog.preset,
         custom: worklog.custom
       },
+      tabName: window.SantehnikTabName ? window.SantehnikTabName.get() : null,
       workTypes: data.workTypes.map((type) => ({
         id: type.id,
         name: type.name,
@@ -206,6 +207,7 @@
       }))
     };
   }
+
 
   function downloadBlob(blob, fileName) {
     const url = URL.createObjectURL(blob);
@@ -464,7 +466,9 @@
     const currency = window.SantehnikCurrency && typeof parsed.currency === 'string' && window.SantehnikCurrency.isValid(parsed.currency)
       ? parsed.currency.toUpperCase()
       : null;
-    return { ok: true, workTypes: workTypes, entries: entries, sites: sites, exportedAt: exportedAt, worklog: worklog, lang: lang, theme: theme, currency: currency };
+    // Backups made before version 7 have no tab name: keep the one on this phone.
+    const tabName = window.SantehnikTabName ? window.SantehnikTabName.parse(parsed.tabName) : null;
+    return { ok: true, workTypes: workTypes, entries: entries, sites: sites, exportedAt: exportedAt, worklog: worklog, lang: lang, theme: theme, currency: currency, tabName: tabName };
   }
 
   function writeData(workTypes, entries, sites, worklog) {
@@ -659,6 +663,7 @@
     if (parsed.lang) I18n.setLang(parsed.lang);
     if (parsed.theme && window.SantehnikTheme) window.SantehnikTheme.set(parsed.theme);
     if (parsed.currency && window.SantehnikCurrency) window.SantehnikCurrency.set(parsed.currency);
+    if (parsed.tabName && window.SantehnikTabName) window.SantehnikTabName.set(parsed.tabName);
     // The new data replaces the old copy too, then reload so the whole app shows it.
     await saveAutoCopy();
     location.reload();
