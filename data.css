@@ -214,6 +214,11 @@
   margin-top: 14px;
 }
 
+/* Space between the tab-name preview note and the Reset button. */
+.settings-note + [data-tabname-reset] {
+  margin-top: 10px;
+}
+
 .settings-row-btn {
   display: flex;
   align-items: center;
