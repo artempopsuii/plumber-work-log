@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 300" width="1280" height="300" role="img" aria-label="Work Log">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1533"/>
+      <stop offset="55%" stop-color="#123173"/>
+      <stop offset="100%" stop-color="#2F6BFF"/>
+    </linearGradient>
+    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7FB2FF"/>
+      <stop offset="100%" stop-color="#2F6BFF"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4FD1B5" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#4FD1B5" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#4FD1B5" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="300" fill="url(#bg)"/>
+  <circle cx="1150" cy="60" r="220" fill="#2F6BFF" opacity="0.18"/>
+  <circle cx="120" cy="280" r="180" fill="#4FD1B5" opacity="0.10"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-weight="700" fill="#7FB2FF" opacity="0.55" font-size="34">
+    <text x="1010" y="80">₴<animate attributeName="y" values="80;66;80" dur="5s" repeatCount="indefinite"/></text>
+    <text x="1090" y="130" font-size="26">zł<animate attributeName="y" values="130;114;130" dur="6s" repeatCount="indefinite"/></text>
+    <text x="1150" y="95" font-size="30">€<animate attributeName="y" values="95;110;95" dur="5.5s" repeatCount="indefinite"/></text>
+    <text x="1215" y="150" font-size="28">$<animate attributeName="y" values="150;134;150" dur="4.6s" repeatCount="indefinite"/></text>
+  </g>
+  <g transform="translate(70,78)">
+    <rect x="0" y="0" width="150" height="150" rx="34" fill="#0B1533" opacity="0.55"/>
+    <path d="M75 26c-17 22-32 39-32 56a32 32 0 0 0 64 0c0-17-15-34-32-56z" fill="url(#drop)"/>
+    <circle cx="62" cy="80" r="7" fill="#EAF1FF" opacity="0.85"/>
+  </g>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#F4F8FF">
+    <text x="260" y="128" font-size="58" font-weight="700">Work Log</text>
+    <text x="262" y="182" font-size="27" fill="#B9CCF0">Jobs, prices and earnings by month and year</text>
+  </g>
+  <rect x="262" y="206" width="480" height="4" rx="2" fill="url(#glow)">
+    <animate attributeName="width" values="240;560;240" dur="7s" repeatCount="indefinite"/>
+  </rect>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#DCE7FF" font-size="21">
+    <text x="262" y="252">Works offline</text>
+    <text x="410" y="252" fill="#7FB2FF">•</text>
+    <text x="436" y="252">Three languages</text>
+    <text x="596" y="252" fill="#7FB2FF">•</text>
+    <text x="622" y="252">Any currency</text>
+  </g>
+</svg>
