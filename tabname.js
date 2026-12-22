@@ -269,6 +269,30 @@
     'ami': 'manyInstr', 'ach': 'many', 'ów': 'manyGen'
   };
 
+  // The word “нова/новий/нове” in front of the name must agree with its gender.
+  const GENDER = { site: 'f', flat: 'f', object: 'm', salon: 'm', office: 'm', shop: 'm', house: 'm', client: 'm' };
+
+  function gender() {
+    if (current.preset === 'custom' && current.custom) {
+      if (/[ая]$/.test(current.custom) || /a$/i.test(current.custom)) return 'f';
+      if (/[ое]$/.test(current.custom) || /o$/i.test(current.custom)) return 'n';
+      return 'm';
+    }
+    return GENDER[current.preset] || 'f';
+  }
+
+  function agree(value) {
+    const g = gender();
+    if (g === 'f') return value;
+    if (lang() === 'pl') {
+      const word = g === 'n' ? 'Nowe' : 'Nowy';
+      return value.replace(/Nowa|Nową/g, word);
+    }
+    if (lang() !== 'uk') return value;
+    const word = g === 'n' ? 'Нове' : 'Новий';
+    return value.replace(/Нова|Нову/g, word).replace(/нова|нову/g, word.toLowerCase());
+  }
+
   // Polish phrases need other cases than Ukrainian ones.
   const CASE_OVERRIDES = {
     pl: {
@@ -285,6 +309,7 @@
 
   function localize(value, key) {
     const base = baseCase(key);
+    if (CASES[key] && /Нов|Now/.test(value)) value = agree(value);
     if (lang() === 'en') {
       if (!/sites?\b/i.test(value)) return value;
       return value.replace(/\b(sites?)\b/gi, (match) => pick(/s$/i.test(match) ? 'many' : 'one', base, match));
@@ -420,6 +445,7 @@
     parse,
     label,
     forms,
+    gender,
     settingsCard
   };
 })();
