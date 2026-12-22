@@ -30,7 +30,7 @@ Your data stays in your phone. There is no sign-up, no server and nothing is sen
 - 📋 **Work types and prices.** Name, unit (metre, piece, hour…) and price per unit. You can change a price at any time.
 - ➕ **Work entries.** Date, work type, site, quantity and comment. The app calculates the cost: quantity × price.
 - ✏️ **Edit a saved entry.** Open the entry and tap a field: date, site, quantity or comment.
-- 🏗️ **Sites.** A list of places, totals for each site and a filter on the home screen.
+- 🏗️ **Sites.** A list of places, totals for each site and a filter on the home screen. You can pick the name of the tab: site, object, flat, salon, office, shop, house, client or your own word.
 - 📊 **Totals.** Month and year, number of jobs, a breakdown by work type.
 - 💱 **Currency.** Hryvnia, złoty, euro, dollar and any other currency in the world. The sign shows in every amount.
 - 🌗 **Theme.** Light, dark or automatic (same as your phone).
@@ -43,19 +43,19 @@ Your data stays in your phone. There is no sign-up, no server and nothing is sen
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/home-light.webp" alt="Home screen" width="220"><br><sub><b>Home</b><br>Month and year totals</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/entries-light.webp" alt="Entry list" width="220"><br><sub><b>Entries</b><br>Site, comment, cost</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/add-light.webp" alt="Add work form" width="220"><br><sub><b>Add work</b><br>Date, type, quantity</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/home-light.webp" alt="Home screen" width="210"><br><sub><b>Home</b><br>Month and year totals</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/entries-light.webp" alt="Entry list" width="210"><br><sub><b>Entries</b><br>Site, comment, cost</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/add-light.webp" alt="Add work form" width="210"><br><sub><b>Add work</b><br>Date, type, quantity</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/entry-detail-light.webp" alt="Entry details" width="220"><br><sub><b>Entry details</b><br>Comment and edit fields</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/sites-light.webp" alt="Sites tab" width="220"><br><sub><b>Sites</b><br>Totals per site</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/types-light.webp" alt="Work types tab" width="220"><br><sub><b>Work types</b><br>Price per unit</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/entry-detail-light.webp" alt="Entry details" width="210"><br><sub><b>Entry details</b><br>Comment and edit fields</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/sites-light.webp" alt="Sites tab" width="210"><br><sub><b>Sites</b><br>Totals per site</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/types-light.webp" alt="Work types tab" width="210"><br><sub><b>Work types</b><br>Price per unit</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/settings-data-light.webp" alt="Settings: currency" width="220"><br><sub><b>Currency</b><br>Search all currencies</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/home-dark.webp" alt="Home in dark theme" width="220"><br><sub><b>Dark theme</b><br>Home at night</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/entry-detail-dark.webp" alt="Entry details in dark theme" width="220"><br><sub><b>Dark theme</b><br>Entry details</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/settings-data-light.webp" alt="Settings: currency" width="210"><br><sub><b>Currency</b><br>Search all currencies</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/home-dark.webp" alt="Home in dark theme" width="210"><br><sub><b>Dark theme</b><br>Home at night</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/entry-detail-dark.webp" alt="Entry details in dark theme" width="210"><br><sub><b>Dark theme</b><br>Entry details</sub></td>
   </tr>
 </table>
 
@@ -78,7 +78,7 @@ The app appears on your Home screen like a normal app. It opens full screen and 
 
 ## 💾 Data and backup
 
-- **Save data:** Settings → Data → "Save or move data" → "Save data". The app makes a file `santehnik-YYYY-MM-DD.json` with the name, language, theme, currency, work types, sites and entries. File format version 6.
+- **Save data:** Settings → Data → "Save or move data" → "Save data". The app makes a file `santehnik-YYYY-MM-DD.json` with the name, language, theme, currency, work types, sites, the tab name and entries. File format version 7.
 - **Move to a new phone:** Settings → Data → "Move data", pick the file and tap "Replace". Older files also load.
 - **Automatic copy:** every week or every month (default). The app keeps one latest copy inside itself. You make the file yourself when you need it.
 - The file is created and read only on the phone.
@@ -86,6 +86,7 @@ The app appears on your Home screen like a normal app. It opens full screen and 
 ## 🎨 Theme, language and name
 
 - **Log name:** a profession from the list (plumber, electrician, tiler…) or your own name up to 40 characters.
+- **Tab name:** site, object, flat, salon, office, shop, house or client. You can type your own word up to 40 characters. The chosen word replaces "site" everywhere: the tab, titles, fields, filter, totals and hints. Names you already saved do not change. The "Reset" button brings back "Site".
 - **Theme:** Light, Dark or Automatic. Default is light.
 - **Language:** Ukrainian, English, Polish. Buttons, labels, profession names, common units and starting examples are translated. Your own names stay as written.
 - All of this is included in the backup file.
@@ -104,6 +105,7 @@ python3 -m http.server 3000   # open http://localhost:3000
 | `app.js` | Work types, entries, totals, filters |
 | `screens.js` | Sites and Settings screens, forms, details sheet |
 | `currency.js` | Currency choice, search, sign and money format |
+| `tabname.js` | Name of the sites tab: ready words, your own word, word forms |
 | `backup.js` | Backup, restore, automatic copy |
 | `i18n.js` | Translations (uk, en, pl) |
 | `theme.js` | Themes and phone theme |

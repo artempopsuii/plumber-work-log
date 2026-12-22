@@ -30,7 +30,7 @@ Dane zostają w telefonie. Nie ma rejestracji, nie ma serwera i nic nie jest nig
 - 📋 **Rodzaje prac i ceny.** Nazwa, jednostka (metr, sztuka, godzina…) i cena za jednostkę. Cenę można zmienić w każdej chwili.
 - ➕ **Wpisy prac.** Data, rodzaj pracy, budowa, ilość i komentarz. Kwota liczy się sama: ilość × cena.
 - ✏️ **Edycja zapisanego wpisu.** Otwórz wpis i dotknij pola: data, budowa, ilość lub komentarz.
-- 🏗️ **Budowy.** Lista obiektów, sumy dla każdej budowy i filtr na ekranie głównym.
+- 🏗️ **Budowy.** Lista obiektów, sumy dla każdej budowy i filtr na ekranie głównym. Nazwę zakładki można wybrać: budowa, obiekt, mieszkanie, salon, biuro, sklep, dom, klient albo własne słowo.
 - 📊 **Sumy.** Za miesiąc i za rok, liczba prac, podział według rodzajów prac.
 - 💱 **Waluta.** Hrywna, złoty, euro, dolar i dowolna inna waluta świata. Symbol widać we wszystkich kwotach.
 - 🌗 **Motyw.** Jasny, ciemny albo automatyczny (jak w telefonie).
@@ -43,19 +43,19 @@ Dane zostają w telefonie. Nie ma rejestracji, nie ma serwera i nic nie jest nig
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/home-light.webp" alt="Ekran główny" width="220"><br><sub><b>Główny</b><br>Sumy za miesiąc i rok</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/entries-light.webp" alt="Lista wpisów" width="220"><br><sub><b>Wpisy</b><br>Budowa, komentarz, kwota</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/add-light.webp" alt="Formularz dodawania pracy" width="220"><br><sub><b>Dodaj pracę</b><br>Data, rodzaj, ilość</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/home-light.webp" alt="Ekran główny" width="210"><br><sub><b>Główny</b><br>Sumy za miesiąc i rok</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/entries-light.webp" alt="Lista wpisów" width="210"><br><sub><b>Wpisy</b><br>Budowa, komentarz, kwota</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/add-light.webp" alt="Formularz dodawania pracy" width="210"><br><sub><b>Dodaj pracę</b><br>Data, rodzaj, ilość</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/entry-detail-light.webp" alt="Szczegóły wpisu" width="220"><br><sub><b>Szczegóły wpisu</b><br>Komentarz i edycja pól</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/sites-light.webp" alt="Zakładka Budowy" width="220"><br><sub><b>Budowy</b><br>Sumy dla obiektów</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/types-light.webp" alt="Zakładka Rodzaje prac" width="220"><br><sub><b>Rodzaje prac</b><br>Ceny za jednostkę</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/entry-detail-light.webp" alt="Szczegóły wpisu" width="210"><br><sub><b>Szczegóły wpisu</b><br>Komentarz i edycja pól</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/sites-light.webp" alt="Zakładka Budowy" width="210"><br><sub><b>Budowy</b><br>Sumy dla obiektów</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/types-light.webp" alt="Zakładka Rodzaje prac" width="210"><br><sub><b>Rodzaje prac</b><br>Ceny za jednostkę</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/settings-data-light.webp" alt="Ustawienia: waluta" width="220"><br><sub><b>Waluta</b><br>Hrywna, złoty, euro, dolar</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/home-dark.webp" alt="Ekran główny w ciemnym motywie" width="220"><br><sub><b>Ciemny motyw</b><br>Ekran główny nocą</sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/entry-detail-dark.webp" alt="Szczegóły wpisu w ciemnym motywie" width="220"><br><sub><b>Ciemny motyw</b><br>Szczegóły wpisu</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/settings-data-light.webp" alt="Ustawienia: waluta" width="210"><br><sub><b>Waluta</b><br>Hrywna, złoty, euro, dolar</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/home-dark.webp" alt="Ekran główny w ciemnym motywie" width="210"><br><sub><b>Ciemny motyw</b><br>Ekran główny nocą</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/entry-detail-dark.webp" alt="Szczegóły wpisu w ciemnym motywie" width="210"><br><sub><b>Ciemny motyw</b><br>Szczegóły wpisu</sub></td>
   </tr>
 </table>
 
@@ -78,7 +78,7 @@ Aplikacja pojawi się na ekranie głównym jak zwykły program. Otwiera się na 
 
 ## 💾 Dane i kopia zapasowa
 
-- **Zapisz dane:** Ustawienia → Dane → „Zapisz lub przenieś dane” → „Zapisz dane”. Aplikacja utworzy plik `santehnik-RRRR-MM-DD.json` z nazwą, językiem, motywem, walutą, rodzajami prac, budowami i wpisami. Wersja pliku: 6.
+- **Zapisz dane:** Ustawienia → Dane → „Zapisz lub przenieś dane” → „Zapisz dane”. Aplikacja utworzy plik `santehnik-RRRR-MM-DD.json` z nazwą, językiem, motywem, walutą, rodzajami prac, budowami, nazwą zakładki i wpisami. Wersja pliku: 7.
 - **Przenoszenie na nowy telefon:** Ustawienia → Dane → „Przenieś dane”, wybierz plik i dotknij „Zamień”. Starsze pliki też działają.
 - **Automatyczna kopia:** co tydzień lub co miesiąc (domyślnie). Aplikacja trzyma jedną najnowszą kopię w sobie. Plik tworzysz sam, kiedy chcesz.
 - Plik powstaje i jest czytany tylko w telefonie.
@@ -86,6 +86,7 @@ Aplikacja pojawi się na ekranie głównym jak zwykły program. Otwiera się na 
 ## 🎨 Motyw, język i nazwa
 
 - **Nazwa dziennika:** zawód z listy (hydraulik, elektryk, glazurnik…) lub własna nazwa do 40 znaków.
+- **Nazwa zakładki:** budowa, obiekt, mieszkanie, salon, biuro, sklep, dom lub klient. Można wpisać własne słowo do 40 znaków. Wybrane słowo zastępuje „budowę” wszędzie: zakładka, nagłówki, pola, filtr, sumy i podpowiedzi. Nazwy zapisanych obiektów się nie zmieniają. Przycisk „Resetuj” przywraca „Budowę”.
 - **Motyw:** Jasny, Ciemny lub Automatyczny. Domyślnie jasny.
 - **Język:** ukraiński, angielski, polski. Tłumaczą się przyciski, podpisy, nazwy zawodów, typowe jednostki i przykłady startowe. Własne nazwy zostają bez zmian.
 - Wszystko to wchodzi do pliku kopii zapasowej.
@@ -104,6 +105,7 @@ python3 -m http.server 3000   # otwórz http://localhost:3000
 | `app.js` | Rodzaje prac, wpisy, sumy, filtry |
 | `screens.js` | Ekrany Budowy i Ustawienia, formularze, okno szczegółów |
 | `currency.js` | Wybór waluty, symbol i format pieniędzy |
+| `tabname.js` | Nazwa zakładki obiektów: gotowe słowa, własne słowo, odmiana |
 | `backup.js` | Kopia zapasowa, przywracanie, automatyczna kopia |
 | `i18n.js` | Tłumaczenia (uk, en, pl) |
 | `theme.js` | Motywy i motyw telefonu |
